@@ -12,12 +12,28 @@ import {
 import { StatusBar } from 'expo-status-bar';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { CheckSquare, ImageDown, Info, Pencil, Share2, Trash2, X } from '../components/common/icons';
+import {
+  CheckSquare,
+  ChevronLeft,
+  ChevronRight,
+  ImageDown,
+  Info,
+  Pencil,
+  Share2,
+  Trash2,
+  X,
+} from '../components/common/icons';
 import { ViewerPage } from '../components/viewer/ViewerPage';
 import { FileActionsHost, type FileActionStage } from '../components/files/FileActionsHost';
+import { useAuthStore } from '../stores/authStore';
 import { useDriveStore } from '../stores/driveStore';
 import { useViewStore } from '../stores/viewStore';
-import { saveLocalMediaToGallery, shareLocalFile } from '../services/telegram/telegramDownload';
+import {
+  downloadFileFromChannel,
+  saveLocalMediaToGallery,
+  shareLocalFile,
+} from '../services/telegram/telegramDownload';
+import { getCachedFilePath, getExistingCachedFileUri } from '../services/cache/lruCache';
 import type { VaultFile } from '../types/domain';
 
 const TOP_BAR = 56;
@@ -28,6 +44,7 @@ export default function ViewerScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
+  const channel = useAuthStore((s) => s.channel);
   const ids = useViewStore((s) => s.viewerIds);
   const startId = useViewStore((s) => s.viewerStartId);
   const files = useDriveStore((s) => s.files);
@@ -36,18 +53,37 @@ export default function ViewerScreen() {
   const data = useMemo(() => ids.filter((id) => byId.has(id)), [ids, byId]);
 
   const listRef = useRef<FlatList<string>>(null);
-  const [index, setIndex] = useState(() => Math.max(0, ids.indexOf(startId ?? '')));
+  const [index, setIndex] = useState(() => {
+    const pos = data.indexOf(startId ?? '');
+    return pos >= 0 ? pos : 0;
+  });
   const [zoomed, setZoomed] = useState(false);
   const [chrome, setChrome] = useState(true);
   const [stage, setStage] = useState<FileActionStage>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [sharing, setSharing] = useState(false);
   const [localUris, setLocalUris] = useState<Record<string, string>>({});
   const fade = useRef(new Animated.Value(1)).current;
 
   const safeIndex = Math.min(index, Math.max(0, data.length - 1));
   const currentId = data[safeIndex];
   const currentFile = currentId ? byId.get(currentId) ?? null : null;
+
+  const syncedStartRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (!startId || data.length === 0) return;
+    if (syncedStartRef.current === startId) return;
+    const targetIdx = data.indexOf(startId);
+    if (targetIdx >= 0) {
+      syncedStartRef.current = startId;
+      setIndex(targetIdx);
+      setTimeout(() => {
+        listRef.current?.scrollToIndex({ index: targetIdx, animated: false });
+      }, 0);
+    }
+  }, [startId, data]);
 
   useEffect(() => {
     if (data.length === 0) router.back();
@@ -74,11 +110,54 @@ export default function ViewerScreen() {
     return () => clearTimeout(t);
   }, [toast]);
 
+  const ensureLocalUri = useCallback(
+    async (file: VaultFile): Promise<string> => {
+      const tracked = localUris[file.id];
+      if (tracked) return tracked;
+      const cached = await getExistingCachedFileUri(file.id, file.file_name);
+      if (cached) {
+        setLocalUris((prev) => ({ ...prev, [file.id]: cached }));
+        return cached;
+      }
+      if (!channel || !file.telegram_message_id) {
+        throw new Error('Connect your Telegram channel to download this file.');
+      }
+      const dest = await getCachedFilePath(file.id, file.file_name);
+      await downloadFileFromChannel({
+        channel,
+        telegramMessageId: file.telegram_message_id,
+        destinationUri: dest,
+      });
+      setLocalUris((prev) => ({ ...prev, [file.id]: dest }));
+      return dest;
+    },
+    [channel, localUris]
+  );
+
+  const handleShare = useCallback(async () => {
+    if (!currentFile || sharing) return;
+    setSharing(true);
+    try {
+      if (!localUris[currentFile.id]) {
+        setToast('Downloading file to share...');
+      }
+      const uri = await ensureLocalUri(currentFile);
+      await shareLocalFile(uri, currentFile.mime_type);
+    } catch (err) {
+      setToast((err as { message?: string })?.message || 'Could not share this file.');
+    } finally {
+      setSharing(false);
+    }
+  }, [currentFile, ensureLocalUri, localUris, sharing]);
+
   const handleDownload = useCallback(async () => {
-    const uri = currentId ? localUris[currentId] : null;
-    if (!uri || saving) return;
+    if (!currentFile || saving) return;
     setSaving(true);
     try {
+      if (!localUris[currentFile.id]) {
+        setToast('Downloading file to save...');
+      }
+      const uri = await ensureLocalUri(currentFile);
       await saveLocalMediaToGallery(uri);
       setToast('Saved to your device gallery.');
     } catch (err) {
@@ -86,7 +165,7 @@ export default function ViewerScreen() {
     } finally {
       setSaving(false);
     }
-  }, [currentId, localUris, saving]);
+  }, [currentFile, ensureLocalUri, localUris, saving]);
 
   // Select: leave the gallery with this file ticked so the list/grid is already in multi-select mode.
   const handleSelect = useCallback(
@@ -96,6 +175,15 @@ export default function ViewerScreen() {
       router.back();
     },
     [clearSelection, toggleSelectFile, router]
+  );
+
+  const goToPage = useCallback(
+    (nextIndex: number) => {
+      if (nextIndex < 0 || nextIndex >= data.length) return;
+      setIndex(nextIndex);
+      listRef.current?.scrollToIndex({ index: nextIndex, animated: true });
+    },
+    [data.length]
   );
 
   const toggleChrome = useCallback(() => setChrome((v) => !v), []);
@@ -124,6 +212,9 @@ export default function ViewerScreen() {
         showsHorizontalScrollIndicator={false}
         initialScrollIndex={safeIndex}
         getItemLayout={(_, i) => ({ length: width, offset: width * i, index: i })}
+        onScrollToIndexFailed={({ index: targetIdx }) => {
+          listRef.current?.scrollToOffset({ offset: targetIdx * width, animated: false });
+        }}
         initialNumToRender={1}
         windowSize={3}
         maxToRenderPerBatch={2}
@@ -149,6 +240,39 @@ export default function ViewerScreen() {
           );
         }}
       />
+
+      {/* Previous / Next slide chevrons */}
+      {chrome && !zoomed && data.length > 1 && safeIndex > 0 ? (
+        <Pressable
+          onPress={() => goToPage(safeIndex - 1)}
+          accessibilityRole="button"
+          accessibilityLabel="Previous image"
+          style={{
+            position: 'absolute',
+            left: 10,
+            top: height / 2 - 24,
+          }}
+          className="w-12 h-12 rounded-full bg-black/50 items-center justify-center active:opacity-75"
+        >
+          <ChevronLeft size={24} color={iconColor} />
+        </Pressable>
+      ) : null}
+
+      {chrome && !zoomed && data.length > 1 && safeIndex < data.length - 1 ? (
+        <Pressable
+          onPress={() => goToPage(safeIndex + 1)}
+          accessibilityRole="button"
+          accessibilityLabel="Next image"
+          style={{
+            position: 'absolute',
+            right: 10,
+            top: height / 2 - 24,
+          }}
+          className="w-12 h-12 rounded-full bg-black/50 items-center justify-center active:opacity-75"
+        >
+          <ChevronRight size={24} color={iconColor} />
+        </Pressable>
+      ) : null}
 
       {/* Top bar */}
       <Animated.View
@@ -203,14 +327,14 @@ export default function ViewerScreen() {
         }}
       >
         <BarButton
-          label="Share"
-          disabled={!localUri}
-          onPress={() => localUri && currentFile && void shareLocalFile(localUri, currentFile.mime_type)}
+          label={sharing ? 'Sharing' : 'Share'}
+          disabled={!currentFile || sharing}
+          onPress={() => void handleShare()}
           icon={<Share2 size={21} color={iconColor} />}
         />
         <BarButton
           label={saving ? 'Saving' : 'Download'}
-          disabled={!localUri || saving}
+          disabled={!currentFile || saving}
           onPress={() => void handleDownload()}
           icon={<ImageDown size={21} color={iconColor} />}
         />
@@ -277,3 +401,4 @@ function BarButton({
     </Pressable>
   );
 }
+

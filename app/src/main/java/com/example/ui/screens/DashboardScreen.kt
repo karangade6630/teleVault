@@ -1,7 +1,6 @@
 package com.example.ui.screens
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -37,16 +36,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.example.R
 import com.example.data.local.VaultFileEntity
 import com.example.data.model.MediaCategory
 import com.example.data.model.TransferStatus
@@ -69,6 +62,7 @@ fun DashboardScreen(
     onOpenFilesTab: () -> Unit,
     onOpenUploadsTab: () -> Unit,
     onOpenFile: (VaultFileEntity) -> Unit,
+    onMoreFile: (VaultFileEntity) -> Unit = {},
     onPrefetchThumbnails: (List<VaultFileEntity>) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
@@ -138,51 +132,6 @@ fun DashboardScreen(
                         Icon(Icons.Outlined.Upload, contentDescription = null)
                         Spacer(Modifier.width(6.dp))
                         Text("Upload", maxLines = 1, softWrap = false)
-                    }
-                }
-            }
-
-            item {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(140.dp)
-                        .clip(MaterialTheme.shapes.extraLarge)
-                ) {
-                    Image(
-                        painter = painterResource(id = R.drawable.img_hero_banner),
-                        contentDescription = null,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize()
-                    )
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(
-                                Brush.horizontalGradient(
-                                    colors = listOf(
-                                        Color(0xD90B1120),
-                                        Color(0x660B1120)
-                                    )
-                                )
-                            )
-                            .padding(18.dp),
-                        contentAlignment = Alignment.BottomStart
-                    ) {
-                        Column {
-                            Text(
-                                text = "Private Telegram Channel Storage",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = Color.White
-                            )
-                            Spacer(Modifier.height(4.dp))
-                            Text(
-                                text = "Mirrored phone backups, paginated cloud indexing, and object hold protection.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = Color(0xFFE2E8F0)
-                            )
-                        }
                     }
                 }
             }
@@ -359,7 +308,8 @@ fun DashboardScreen(
                                 FileListRow(
                                     file = file,
                                     thumbnailPath = state.thumbnailPaths[file.id],
-                                    onClick = { onOpenFile(file) }
+                                    onClick = { onOpenFile(file) },
+                                    onMore = { onMoreFile(file) }
                                 )
                                 if (idx < recent.lastIndex) {
                                     HorizontalDivider(color = ext.cardBorder)

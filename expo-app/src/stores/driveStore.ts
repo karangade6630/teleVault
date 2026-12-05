@@ -92,9 +92,9 @@ import type {
   CacheStats,
   CustomMetadataMap,
   FailedBackupItem,
+  FileCategoryFilter,
   FolderBackupStats,
   LifecycleRule,
-  MediaCategory,
   StorageChannel,
   TransferCheckpoint,
   TransferJob,
@@ -103,6 +103,7 @@ import type {
 } from '../types/domain';
 
 const activeAbortControllers = new Map<string, AbortController>();
+const attemptedThumbFileIds = new Set<string>();
 const IDLE_PRUNE_MS = 2 * 60 * 1000;
 let idlePruneTimer: ReturnType<typeof setTimeout> | null = null;
 let appStateSubscription: NativeEventSubscription | null = null;
@@ -295,6 +296,7 @@ export interface DriveState {
   accountLimits: AccountUploadLimits | null;
   syncing: boolean;
   loadingMoreFiles: boolean;
+  loadMoreError: string | null;
   hasMoreRemote: boolean;
   oldestLoadedMessageId: number | null;
   localMetadataLimit: number;
@@ -305,7 +307,7 @@ export interface DriveState {
   syncNotice: string | null;
   remoteSearchResults: VaultFile[];
   searchingRemote: boolean;
-  searchCategoryFilter: MediaCategory;
+  searchCategoryFilter: FileCategoryFilter;
   selectedFileIds: string[];
   lifecycleRules: LifecycleRule[];
   cacheStats: CacheStats;
@@ -317,7 +319,7 @@ export interface DriveState {
   error: string | null;
 
   initDrive: (isPremium?: boolean) => Promise<void>;
-  setSearchCategoryFilter: (cat: MediaCategory) => void;
+  setSearchCategoryFilter: (cat: FileCategoryFilter) => void;
   clearUploadNotice: () => void;
   clearSyncNotice: () => void;
   toggleSelectFile: (fileId: string) => void;
@@ -326,6 +328,7 @@ export interface DriveState {
   refreshCacheStats: () => Promise<void>;
   syncWithChannel: (channel: StorageChannel | null, fullResync?: boolean) => Promise<void>;
   loadMoreFiles: (channel: StorageChannel | null) => Promise<void>;
+  retryLoadMoreFiles: (channel: StorageChannel | null) => Promise<void>;
   searchRemoteFiles: (channel: StorageChannel | null, query: string) => Promise<void>;
   includeRemoteFileInSession: (file: VaultFile) => void;
   setLocalMetadataLimit: (limit: number) => Promise<void>;
@@ -405,6 +408,7 @@ export const useDriveStore = create<DriveState>((set, get) => ({
   accountLimits: null,
   syncing: false,
   loadingMoreFiles: false,
+  loadMoreError: null,
   hasMoreRemote: false,
   oldestLoadedMessageId: null,
   localMetadataLimit: DEFAULT_LOCAL_METADATA_LIMIT,
@@ -508,7 +512,7 @@ export const useDriveStore = create<DriveState>((set, get) => ({
     }
   },
 
-  setSearchCategoryFilter: (cat: MediaCategory) => set({ searchCategoryFilter: cat }),
+  setSearchCategoryFilter: (cat: FileCategoryFilter) => set({ searchCategoryFilter: cat }),
   clearUploadNotice: () => set({ uploadNotice: null }),
   clearSyncNotice: () => set({ syncNotice: null }),
 
@@ -574,11 +578,12 @@ export const useDriveStore = create<DriveState>((set, get) => ({
       };
 
       if (isInitial) {
+        attemptedThumbFileIds.clear();
         const [recoveryMsgs, page, diffState] = await Promise.all([
           fetchChannelRecoveryMetadata(channel),
           fetchChannelMessagesPage(channel, {
             minMessageId: 0,
-            maxMessages: Math.max(limit * 2, 60),
+            maxMessages: 50,
           }),
           fetchChannelStateAndDiff(channel, 0, []),
         ]);
@@ -674,12 +679,12 @@ export const useDriveStore = create<DriveState>((set, get) => ({
     const state = get();
     if (!channel || state.loadingMoreFiles) return;
 
-    set({ loadingMoreFiles: true, syncNotice: null });
+    set({ loadingMoreFiles: true, loadMoreError: null, syncNotice: null });
     try {
       const offsetId = state.oldestLoadedMessageId || 0;
       const page = await fetchChannelMessagesPage(channel, {
         offsetId,
-        maxMessages: state.localMetadataLimit,
+        maxMessages: 50,
       });
 
       await applyIncomingMessagesToDb(channel, page.messages);
@@ -691,9 +696,10 @@ export const useDriveStore = create<DriveState>((set, get) => ({
       ]);
 
       const lastFile = files[files.length - 1];
-      const oldestMsg = lastFile
-        ? lastFile.telegram_message_id
-        : (page.oldestMessageId ?? offsetId);
+      const validCandidates = [page.oldestMessageId, lastFile?.telegram_message_id].filter(
+        (id): id is number => typeof id === 'number' && Number.isFinite(id) && id > 0
+      );
+      const oldestMsg = validCandidates.length > 0 ? Math.min(...validCandidates) : offsetId;
 
       set({
         folders,
@@ -702,6 +708,7 @@ export const useDriveStore = create<DriveState>((set, get) => ({
         hasMoreRemote: page.hasMoreOlder,
         oldestLoadedMessageId: oldestMsg,
         loadingMoreFiles: false,
+        loadMoreError: null,
         syncNotice:
           page.messages.length > 0
             ? `Loaded ${page.messages.length} older message(s) and cached locally.`
@@ -711,8 +718,14 @@ export const useDriveStore = create<DriveState>((set, get) => ({
       scheduleIdlePrune(get);
     } catch (err) {
       const msg = (err as { message?: string })?.message || 'Failed to load older files.';
-      set({ loadingMoreFiles: false, error: msg });
+      set({ loadingMoreFiles: false, loadMoreError: msg, error: msg });
     }
+  },
+
+  retryLoadMoreFiles: async (channel) => {
+    if (!channel) return;
+    set({ loadMoreError: null, error: null });
+    await get().loadMoreFiles(channel);
   },
 
   searchRemoteFiles: async (channel, query) => {
@@ -1775,7 +1788,7 @@ export const useDriveStore = create<DriveState>((set, get) => ({
     }
 
     const kind = classifyMimeType(file.mime_type, file.file_name);
-    if (kind !== 'image' && kind !== 'video') return null;
+    if (kind !== 'image' && kind !== 'video' && kind !== 'document') return null;
 
     try {
       const cloudThumb = await queueThumbnailFetch({
@@ -1801,19 +1814,30 @@ export const useDriveStore = create<DriveState>((set, get) => ({
 
   batchPrefetchThumbnails: async (channel, targetFiles) => {
     const candidates = targetFiles.filter((f) => {
-      if (f.thumbnail_path || !f.telegram_message_id || f.telegram_message_id <= 0) return false;
+      if (
+        f.thumbnail_path ||
+        attemptedThumbFileIds.has(f.id) ||
+        !f.telegram_message_id ||
+        f.telegram_message_id <= 0
+      ) {
+        return false;
+      }
       const kind = classifyMimeType(f.mime_type, f.file_name);
-      return kind === 'image' || kind === 'video';
+      return kind === 'image' || kind === 'video' || kind === 'document';
     });
     if (candidates.length === 0) return;
 
+    const batch = candidates.slice(0, 50);
     const resolvedMap = await preloadThumbnailsBatch(
       channel,
-      candidates.slice(0, 25).map((f) => ({
+      batch.map((f) => ({
         fileId: f.id,
         telegramMessageId: f.telegram_message_id,
       }))
     );
+    for (const item of batch) {
+      attemptedThumbFileIds.add(item.id);
+    }
 
     const entries = Object.entries(resolvedMap);
     if (entries.length === 0) return;
@@ -1827,6 +1851,7 @@ export const useDriveStore = create<DriveState>((set, get) => ({
   },
 
   clearCache: async () => {
+    attemptedThumbFileIds.clear();
     await clearLocalCacheOnly();
     const cacheStats = await getCacheStats();
     set({ cacheStats, syncNotice: 'Cleared local LRU preview cache.' });
