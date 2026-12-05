@@ -1,0 +1,802 @@
+  Caching has been disabled for the task
+Skipping task ':react-native-nitro-modules:processDebugJavaRes' as it is up-to-date.
+work action resolve out (project :react-native-nitro-modules) (Thread[Execution worker Thread 3,5,main]) started.
+Resolve mutations for :react-native-quick-crypto:processDebugJavaRes (Thread[Execution worker Thread 3,5,main]) started.
+:react-native-quick-crypto:processDebugJavaRes (Thread[Execution worker Thread 3,5,main]) started.
+
+> Task :react-native-quick-crypto:processDebugJavaRes UP-TO-DATE
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\react-native-quick-crypto\android\src\main\resources', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\react-native-quick-crypto\android\src\debug\resources', not found
+Caching disabled for task ':react-native-quick-crypto:processDebugJavaRes' because:
+  Build cache is disabled
+  Caching has been disabled for the task
+Skipping task ':react-native-quick-crypto:processDebugJavaRes' as it is up-to-date.
+work action resolve out (project :react-native-quick-crypto) (Thread[Execution worker Thread 3,5,main]) started.
+Resolve mutations for :react-native-safe-area-context:processDebugJavaRes (Thread[Execution worker Thread 3,5,main]) started.
+:react-native-safe-area-context:processDebugJavaRes (Thread[Execution worker Thread 3,5,main]) started.
+
+> Task :react-native-safe-area-context:processDebugJavaRes UP-TO-DATE
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\react-native-safe-area-context\android\src\main\resources', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\react-native-safe-area-context\android\src\debug\resources', not found
+Caching disabled for task ':react-native-safe-area-context:processDebugJavaRes' because:
+  Build cache is disabled
+  Caching has been disabled for the task
+Skipping task ':react-native-safe-area-context:processDebugJavaRes' as it is up-to-date.
+work action resolve out (project :react-native-safe-area-context) (Thread[Execution worker Thread 3,5,main]) started.
+Resolve mutations for :react-native-svg:processDebugJavaRes (Thread[Execution worker Thread 3,5,main]) started.
+:react-native-svg:processDebugJavaRes (Thread[Execution worker Thread 3,5,main]) started.
+
+> Task :react-native-svg:processDebugJavaRes NO-SOURCE
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\react-native-svg\android\src\main\resources', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\react-native-svg\android\src\debug\resources', not found
+Skipping task ':react-native-svg:processDebugJavaRes' as it has no source files and no previous output files.
+work action resolve out (project :react-native-svg) (Thread[Execution worker Thread 3,5,main]) started.
+Resolve mutations for :app:checkDebugDuplicateClasses (Thread[Execution worker Thread 3,5,main]) started.
+:app:checkDebugDuplicateClasses (Thread[Execution worker Thread 3,5,main]) started.
+
+> Task :app:checkDebugDuplicateClasses UP-TO-DATE
+Caching disabled for task ':app:checkDebugDuplicateClasses' because:
+  Build cache is disabled
+  Caching has been disabled for the task
+Skipping task ':app:checkDebugDuplicateClasses' as it is up-to-date.
+Resolve mutations for :app:desugarDebugFileDependencies (Thread[Execution worker Thread 3,5,main]) started.
+:app:desugarDebugFileDependencies (Thread[Execution worker Thread 3,5,main]) started.
+
+> Task :app:desugarDebugFileDependencies UP-TO-DATE
+Caching disabled for task ':app:desugarDebugFileDependencies' because:
+  Build cache is disabled
+Skipping task ':app:desugarDebugFileDependencies' as it is up-to-date.
+Resolve mutations for :app:mergeExtDexDebug (Thread[Execution worker Thread 3,5,main]) started.
+:app:mergeExtDexDebug (Thread[Execution worker Thread 3,5,main]) started.
+
+> Task :react-native-reanimated:compileDebugJavaWithJavac
+D:\Programming\project\TeleVlatApp\expo-app\node_modules\react-native-reanimated\android\src\main\java\com\swmansion\reanimated\layoutReanimation\ReaLayoutAnimator.java:120: error: cannot find symbol
+  public void deleteView(final View view, final LayoutAnimationListener listener) {
+                                                ^
+  symbol:   class LayoutAnimationListener
+  location: class ReaLayoutAnimator
+D:\Programming\project\TeleVlatApp\expo-app\node_modules\react-native-reanimated\android\src\main\java\com\swmansion\reanimated\layoutReanimation\ReanimatedUIImplementation.java:10: error: cannot find symbol
+public class ReanimatedUIImplementation extends UIImplementation {
+                                                ^
+  symbol: class UIImplementation
+D:\Programming\project\TeleVlatApp\expo-app\node_modules\react-native-reanimated\android\src\main\java\com\swmansion\reanimated\NodesManager.java:27: error: cannot find symbol
+import com.facebook.react.uimanager.UIImplementation;
+                                   ^
+  symbol:   class UIImplementation
+  location: package com.facebook.react.uimanager
+D:\Programming\project\TeleVlatApp\expo-app\node_modules\react-native-reanimated\android\src\main\java\com\swmansion\reanimated\NodesManager.java:97: error: cannot find symbol
+  private final UIImplementation mUIImplementation;
+                ^
+  symbol:   class UIImplementation
+  location: class NodesManager
+D:\Programming\project\TeleVlatApp\expo-app\node_modules\react-native-reanimated\android\src\main\java\com\swmansion\reanimated\ReanimatedUIManagerFactory.java:8: error: cannot find symbol
+import com.facebook.react.uimanager.UIImplementation;
+                                   ^
+  symbol:   class UIImplementation
+  location: package com.facebook.react.uimanager
+D:\Programming\project\TeleVlatApp\expo-app\node_modules\react-native-reanimated\android\src\reactNativeVersionPatch\ReanimatedUIManager\latest\com\swmansion\reanimated\ReanimatedModule.java:13: error: cannot find symbol
+import com.facebook.react.uimanager.UIManagerModuleListener;
+                                   ^
+  symbol:   class UIManagerModuleListener
+  location: package com.facebook.react.uimanager
+D:\Programming\project\TeleVlatApp\expo-app\node_modules\react-native-reanimated\android\src\reactNativeVersionPatch\ReanimatedUIManager\latest\com\swmansion\reanimated\ReanimatedModule.java:20: error: cannot find symbol
+    implements LifecycleEventListener, UIManagerModuleListener, UIManagerListener {
+                                       ^
+  symbol: class UIManagerModuleListener
+D:\Programming\project\TeleVlatApp\expo-app\node_modules\react-native-reanimated\android\src\main\java\com\swmansion\reanimated\layoutReanimation\ReanimatedNativeHierarchyManager.java:142: error: method does not override or implement a method from a supertype
+  @Override
+  ^
+D:\Programming\project\TeleVlatApp\expo-app\node_modules\react-native-reanimated\android\src\main\java\com\swmansion\reanimated\layoutReanimation\ReanimatedNativeHierarchyManager.java:149: error: cannot find symbol
+      super.manageChildren(tag, indicesToRemove, viewsToAdd, tagsToDelete);
+           ^
+  symbol: method manageChildren(int,int[],ViewAtIndex[],int[])
+D:\Programming\project\TeleVlatApp\expo-app\node_modules\react-native-reanimated\android\src\main\java\com\swmansion\reanimated\layoutReanimation\ReanimatedNativeHierarchyManager.java:160: error: cannot find symbol
+      super.manageChildren(tag, indicesToRemove, viewsToAdd, tagsToDelete);
+           ^
+  symbol: method manageChildren(int,int[],ViewAtIndex[],int[])
+D:\Programming\project\TeleVlatApp\expo-app\node_modules\react-native-reanimated\android\src\main\java\com\swmansion\reanimated\layoutReanimation\ReanimatedNativeHierarchyManager.java:178: error: cannot find symbol
+      super.manageChildren(tag, indicesToRemove, viewsToAdd, tagsToDelete);
+           ^
+  symbol: method manageChildren(int,int[],ViewAtIndex[],int[])
+D:\Programming\project\TeleVlatApp\expo-app\node_modules\react-native-reanimated\android\src\main\java\com\swmansion\reanimated\layoutReanimation\ReanimatedNativeHierarchyManager.java:231: error: cannot find symbol
+    super.manageChildren(tag, indicesToRemove, viewsToAdd, null);
+         ^
+  symbol: method manageChildren(int,int[],ViewAtIndex[],<null>)
+D:\Programming\project\TeleVlatApp\expo-app\node_modules\react-native-reanimated\android\src\main\java\com\swmansion\reanimated\layoutReanimation\ReanimatedNativeHierarchyManager.java:238: error: cannot find symbol
+    super.manageChildren(tag, null, null, tagsToDelete);
+         ^
+  symbol: method manageChildren(int,<null>,<null>,int[])
+D:\Programming\project\TeleVlatApp\expo-app\node_modules\react-native-reanimated\android\src\main\java\com\swmansion\reanimated\layoutReanimation\ReaLayoutAnimator.java:44: error: cannot find symbol
+      return super.shouldAnimateLayout(viewToAnimate);
+             ^
+  symbol:   variable super
+  location: class ReaLayoutAnimator
+D:\Programming\project\TeleVlatApp\expo-app\node_modules\react-native-reanimated\android\src\main\java\com\swmansion\reanimated\layoutReanimation\ReaLayoutAnimator.java:56: error: method does not override or implement a method from a supertype
+  @Override
+  ^
+D:\Programming\project\TeleVlatApp\expo-app\node_modules\react-native-reanimated\android\src\main\java\com\swmansion\reanimated\layoutReanimation\ReaLayoutAnimator.java:58: error: cannot find symbol
+    super.reset();
+    ^
+  symbol:   variable super
+  location: class ReaLayoutAnimator
+D:\Programming\project\TeleVlatApp\expo-app\node_modules\react-native-reanimated\android\src\main\java\com\swmansion\reanimated\layoutReanimation\ReaLayoutAnimator.java:85: error: cannot find symbol
+      super.applyLayoutUpdate(view, x, y, width, height);
+      ^
+  symbol:   variable super
+  location: class ReaLayoutAnimator
+D:\Programming\project\TeleVlatApp\expo-app\node_modules\react-native-reanimated\android\src\main\java\com\swmansion\reanimated\layoutReanimation\ReaLayoutAnimator.java:95: error: cannot find symbol
+        super.applyLayoutUpdate(view, x, y, width, height);
+        ^
+  symbol:   variable super
+  location: class ReaLayoutAnimator
+D:\Programming\project\TeleVlatApp\expo-app\node_modules\react-native-reanimated\android\src\main\java\com\swmansion\reanimated\layoutReanimation\ReaLayoutAnimator.java:122: error: cannot find symbol
+      super.deleteView(view, listener);
+      ^
+  symbol:   variable super
+  location: class ReaLayoutAnimator
+D:\Programming\project\TeleVlatApp\expo-app\node_modules\react-native-reanimated\android\src\main\java\com\swmansion\reanimated\layoutReanimation\ReaLayoutAnimator.java:134: error: cannot find symbol
+      super.deleteView(view, listener);
+      ^
+  symbol:   variable super
+  location: class ReaLayoutAnimator
+D:\Programming\project\TeleVlatApp\expo-app\node_modules\react-native-reanimated\android\src\main\java\com\swmansion\reanimated\layoutReanimation\ReaLayoutAnimator.java:152: error: cannot find symbol
+        super.deleteView(view, listener);
+        ^
+  symbol:   variable super
+  location: class ReaLayoutAnimator
+D:\Programming\project\TeleVlatApp\expo-app\node_modules\react-native-reanimated\android\src\main\java\com\swmansion\reanimated\layoutReanimation\ReaLayoutAnimator.java:158: error: cannot find symbol
+        super.deleteView(view, listener);
+        ^
+  symbol:   variable super
+  location: class ReaLayoutAnimator
+D:\Programming\project\TeleVlatApp\expo-app\node_modules\react-native-reanimated\android\src\main\java\com\swmansion\reanimated\layoutReanimation\ReanimatedUIImplementation.java:43: error: constructor UIViewOperationQueue in class UIViewOperationQueue cannot be applied to given types;
+        new UIViewOperationQueue(
+        ^
+  required: ReactApplicationContext,int
+  found:    ReactApplicationContext,ReanimatedNativeHierarchyManager,int
+  reason: actual and formal argument lists differ in length
+D:\Programming\project\TeleVlatApp\expo-app\node_modules\react-native-reanimated\android\src\main\java\com\swmansion\reanimated\layoutReanimation\ReanimatedUIImplementation.java:66: error: cannot find symbol
+    super.manageChildren(viewTag, moveFrom, moveTo, addChildTags, addAtIndices, removeFrom);
+    ^
+  symbol:   variable super
+  location: class ReanimatedUIImplementation
+D:\Programming\project\TeleVlatApp\expo-app\node_modules\react-native-reanimated\android\src\main\java\com\swmansion\reanimated\NodesManager.java:163: error: cannot find symbol
+            ? ((UIManagerModule) mUIManager).getUIImplementation()
+                                            ^
+  symbol:   method getUIImplementation()
+  location: class UIManagerModule
+D:\Programming\project\TeleVlatApp\expo-app\node_modules\react-native-reanimated\android\src\main\java\com\swmansion\reanimated\ReanimatedPackage.java:72: error: cannot find symbol
+    Systrace.beginSection(Systrace.TRACE_TAG_REACT_JAVA_BRIDGE, "createUIManagerModule");
+                                  ^
+  symbol:   variable TRACE_TAG_REACT_JAVA_BRIDGE
+  location: class Systrace
+D:\Programming\project\TeleVlatApp\expo-app\node_modules\react-native-reanimated\android\src\main\java\com\swmansion\reanimated\ReanimatedPackage.java:80: error: cannot find symbol
+      Systrace.endSection(Systrace.TRACE_TAG_REACT_JAVA_BRIDGE);
+                                  ^
+  symbol:   variable TRACE_TAG_REACT_JAVA_BRIDGE
+  location: class Systrace
+D:\Programming\project\TeleVlatApp\expo-app\node_modules\react-native-reanimated\android\src\main\java\com\swmansion\reanimated\ReanimatedUIManagerFactory.java:28: error: cannot find symbol
+    UIImplementation uiImplementation =
+    ^
+  symbol:   class UIImplementation
+  location: class ReanimatedUIManagerFactory
+D:\Programming\project\TeleVlatApp\expo-app\node_modules\react-native-reanimated\android\src\reactNativeVersionPatch\ReanimatedUIManager\latest\com\swmansion\reanimated\layoutReanimation\ReanimatedUIManager.java:21: error: no suitable constructor found for UIManagerModule(ReactApplicationContext,List<ViewManager>,int)
+    super(reactContext, viewManagersList, minTimeLeftInFrameForNonBatchedOperationMs);
+    ^
+    constructor UIManagerModule.UIManagerModule(ReactApplicationContext,ViewManagerResolver,int) is not applicable
+      (argument mismatch; List<ViewManager> cannot be converted to ViewManagerResolver)
+    constructor UIManagerModule.UIManagerModule(ReactApplicationContext,List<? extends ViewManager<?,?>>,int) is not applicable
+      (argument mismatch; List<ViewManager> cannot be converted to List<? extends ViewManager<?,?>>)
+D:\Programming\project\TeleVlatApp\expo-app\node_modules\react-native-reanimated\android\src\reactNativeVersionPatch\ReanimatedUIManager\latest\com\swmansion\reanimated\layoutReanimation\ReanimatedUIManager.java:25: error: cannot find symbol
+    super.onBatchComplete();
+         ^
+  symbol: method onBatchComplete()
+D:\Programming\project\TeleVlatApp\expo-app\node_modules\react-native-reanimated\android\src\reactNativeVersionPatch\ReanimatedUIManager\latest\com\swmansion\reanimated\ReanimatedModule.java:83: error: cannot find symbol
+      uiManager.addUIManagerListener(this);
+               ^
+  symbol:   method addUIManagerListener(ReanimatedModule)
+  location: variable uiManager of type UIManagerModule
+D:\Programming\project\TeleVlatApp\expo-app\node_modules\react-native-reanimated\android\src\reactNativeVersionPatch\ReanimatedUIManager\latest\com\swmansion\reanimated\ReanimatedModule.java:107: error: method does not override or implement a method from a supertype
+  @Override
+  ^
+D:\Programming\project\TeleVlatApp\expo-app\node_modules\react-native-reanimated\android\src\reactNativeVersionPatch\BorderRadiiDrawableUtils\latest\com\swmansion\reanimated\BorderRadiiDrawableUtils.java:21: error: method resolve in class LengthPercentage cannot be applied to given types;
+    return length.resolve(bounds.width(), bounds.height()).toPixelFromDIP().getHorizontal();
+                 ^
+  required: float
+  found:    int,int
+  reason: actual and formal argument lists differ in length
+Note: Some input files use or override a deprecated API.
+Note: Recompile with -Xlint:deprecation for details.
+Note: Some input files use unchecked or unsafe operations.
+Note: Recompile with -Xlint:unchecked for details.
+
+> Task :app:mergeExtDexDebug UP-TO-DATE
+Caching disabled for task ':app:mergeExtDexDebug' because:
+  Build cache is disabled
+Skipping task ':app:mergeExtDexDebug' as it is up-to-date.
+Resolve mutations for :react-native-quick-crypto:bundleLibRuntimeToJarDebug (Thread[Execution worker Thread 3,5,main]) started.
+:react-native-quick-crypto:bundleLibRuntimeToJarDebug (Thread[Execution worker Thread 3,5,main]) started.
+
+> Task :react-native-quick-crypto:bundleLibRuntimeToJarDebug UP-TO-DATE
+Caching disabled for task ':react-native-quick-crypto:bundleLibRuntimeToJarDebug' because:
+  Build cache is disabled
+  Simple merging task
+Skipping task ':react-native-quick-crypto:bundleLibRuntimeToJarDebug' as it is up-to-date.
+work action resolve classes.jar (project :react-native-quick-crypto) (Thread[Execution worker Thread 3,5,main]) started.
+Resolve mutations for :react-native-nitro-modules:bundleLibRuntimeToJarDebug (Thread[Execution worker Thread 3,5,main]) started.
+:react-native-nitro-modules:bundleLibRuntimeToJarDebug (Thread[Execution worker Thread 3,5,main]) started.
+
+> Task :react-native-nitro-modules:bundleLibRuntimeToJarDebug UP-TO-DATE
+Caching disabled for task ':react-native-nitro-modules:bundleLibRuntimeToJarDebug' because:
+  Build cache is disabled
+  Simple merging task
+Skipping task ':react-native-nitro-modules:bundleLibRuntimeToJarDebug' as it is up-to-date.
+work action resolve classes.jar (project :react-native-nitro-modules) (Thread[Execution worker Thread 3,5,main]) started.
+work action org.gradle.api.internal.artifacts.transform.DefaultTransformUpstreamDependenciesResolver$FinalizeTransformDependenciesFromSelectedArtifacts$CalculateFinalDependencies@7970d842 (Thread[Execution worker Thread 3,5,main]) started.
+work action Dependencies for project :react-native-quick-crypto {artifactType=android-classes-jar, asm-transformed-variant=debug} (Thread[Execution worker Thread 3,5,main]) started.
+AsmClassesTransform (Thread[Execution worker Thread 3,5,main]) started.
+DexingNoClasspathTransform (Thread[Execution worker Thread 3,5,main]) started.
+
+> Task :react-native-reanimated:compileDebugJavaWithJavac FAILED
+37 errors
+
+> Transform classes.jar (project :react-native-quick-crypto) with DexingNoClasspathTransform
+Caching disabled for DexingNoClasspathTransform: C:\Users\Admin507\.gradle\caches\9.4.1\transforms\42799e0cc78bb5cdd13474cfbbee1835\transformed\classes.jar because:
+  Build cache is disabled
+Skipping DexingNoClasspathTransform: C:\Users\Admin507\.gradle\caches\9.4.1\transforms\42799e0cc78bb5cdd13474cfbbee1835\transformed\classes.jar as it is up-to-date.
+
+> Task :expo-json-utils:compileDebugKotlin
+Adding -Xuse-inline-scopes-numbers Kotlin compiler flag for task :expo-json-utils:compileDebugAndroidTestKotlin
+GradleBuildProject.Builder should not be accessed through AnalyticsConfiguratorService after AnalyticsService is created. Analytics information of this build might be incomplete.
+Caching disabled for task ':expo-json-utils:compileDebugKotlin' because:
+  Build cache is disabled
+Task ':expo-json-utils:compileDebugKotlin' is not up-to-date because:
+  Output property 'classpathSnapshotProperties.classpathSnapshotDir' file D:\Programming\project\TeleVlatApp\expo-app\node_modules\expo-manifests\node_modules\expo-json-utils\android\build\kotlin\compileDebugKotlin\classpath-snapshot has been removed.
+  Output property 'classpathSnapshotProperties.classpathSnapshotDir' file D:\Programming\project\TeleVlatApp\expo-app\node_modules\expo-json-utils\android\build\kotlin\compileDebugKotlin\classpath-snapshot\shrunk-classpath-snapshot.bin has been removed.
+  Output property 'destinationDirectory' file D:\Programming\project\TeleVlatApp\expo-app\node_modules\expo-manifests\node_modules\expo-json-utils\android\build\tmp\kotlin-classes\debug has been removed.
+  and more...
+The input changes require a full rebuild for incremental task ':expo-json-utils:compileDebugKotlin'.
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\expo-manifests\node_modules\expo-json-utils\android\src\debug\kotlin', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\expo-manifests\node_modules\expo-json-utils\android\src\debug\java', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\expo-manifests\node_modules\expo-json-utils\android\src\debug\kotlin', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\expo-manifests\node_modules\expo-json-utils\android\src\debug\java', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\expo-manifests\node_modules\expo-json-utils\android\src\debug\kotlin', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\expo-manifests\node_modules\expo-json-utils\android\src\debug\java', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\expo-manifests\node_modules\expo-json-utils\android\src\main\kotlin', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\expo-manifests\node_modules\expo-json-utils\android\src\main\kotlin', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\expo-manifests\node_modules\expo-json-utils\android\src\main\kotlin', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\expo-manifests\node_modules\expo-json-utils\android\src\debug\java', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\expo-manifests\node_modules\expo-json-utils\android\src\main\kotlin', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\expo-manifests\node_modules\expo-json-utils\android\src\debug\kotlin', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\expo-manifests\node_modules\expo-json-utils\android\src\debug\kotlin', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\expo-manifests\node_modules\expo-json-utils\android\src\debug\java', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\expo-manifests\node_modules\expo-json-utils\android\src\debug\kotlin', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\expo-manifests\node_modules\expo-json-utils\android\src\debug\java', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\expo-manifests\node_modules\expo-json-utils\android\src\debug\kotlin', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\expo-manifests\node_modules\expo-json-utils\android\src\debug\java', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\expo-manifests\node_modules\expo-json-utils\android\src\main\kotlin', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\expo-manifests\node_modules\expo-json-utils\android\src\debug\kotlin', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\expo-manifests\node_modules\expo-json-utils\android\src\debug\java', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\expo-manifests\node_modules\expo-json-utils\android\src\debug\kotlin', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\expo-manifests\node_modules\expo-json-utils\android\src\debug\java', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\expo-manifests\node_modules\expo-json-utils\android\src\debug\kotlin', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\expo-manifests\node_modules\expo-json-utils\android\src\debug\java', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\expo-manifests\node_modules\expo-json-utils\android\src\main\kotlin', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\expo-manifests\node_modules\expo-json-utils\android\src\main\kotlin', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\expo-manifests\node_modules\expo-json-utils\android\src\main\kotlin', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\expo-manifests\node_modules\expo-json-utils\android\src\debug\java', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\expo-manifests\node_modules\expo-json-utils\android\src\main\kotlin', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\expo-manifests\node_modules\expo-json-utils\android\src\debug\kotlin', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\expo-manifests\node_modules\expo-json-utils\android\src\debug\kotlin', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\expo-manifests\node_modules\expo-json-utils\android\src\debug\java', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\expo-manifests\node_modules\expo-json-utils\android\src\debug\kotlin', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\expo-manifests\node_modules\expo-json-utils\android\src\debug\java', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\expo-manifests\node_modules\expo-json-utils\android\src\debug\kotlin', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\expo-manifests\node_modules\expo-json-utils\android\src\debug\java', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\expo-manifests\node_modules\expo-json-utils\android\src\main\kotlin', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\expo-manifests\node_modules\expo-json-utils\android\src\main\kotlin', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\expo-manifests\node_modules\expo-json-utils\android\src\main\kotlin', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\expo-manifests\node_modules\expo-json-utils\android\src\debug\java', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\expo-manifests\node_modules\expo-json-utils\android\src\main\kotlin', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\expo-manifests\node_modules\expo-json-utils\android\src\debug\kotlin', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\expo-manifests\node_modules\expo-json-utils\android\src\debug\kotlin', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\expo-manifests\node_modules\expo-json-utils\android\src\debug\java', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\expo-manifests\node_modules\expo-json-utils\android\src\debug\kotlin', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\expo-manifests\node_modules\expo-json-utils\android\src\debug\java', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\expo-manifests\node_modules\expo-json-utils\android\src\debug\kotlin', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\expo-manifests\node_modules\expo-json-utils\android\src\debug\java', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\expo-manifests\node_modules\expo-json-utils\android\src\main\kotlin', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\expo-manifests\node_modules\expo-json-utils\android\src\main\kotlin', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\expo-manifests\node_modules\expo-json-utils\android\src\main\kotlin', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\expo-manifests\node_modules\expo-json-utils\android\src\debug\java', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\expo-manifests\node_modules\expo-json-utils\android\src\main\kotlin', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\expo-manifests\node_modules\expo-json-utils\android\src\debug\kotlin', not found
+Kotlin source files: D:\Programming\project\TeleVlatApp\expo-app\node_modules\expo-manifests\node_modules\expo-json-utils\android\src\main\java\expo\modules\jsonutils\JSONObjectUtils.kt
+Java source files: 
+Script source files: 
+Script file extensions: 
+Using Kotlin/JVM incremental compilation
+[KOTLIN] Kotlin compilation 'jdkHome' argument: null
+Options for KOTLIN DAEMON: IncrementalCompilationOptions(super=CompilationOptions(compilerMode=INCREMENTAL_COMPILER, targetPlatform=JVM, reportCategories=[0, 3], reportSeverity=2, requestedCompilationResults=[0], kotlinScriptExtensions=[]), sourceChanges=org.jetbrains.kotlin.buildtools.api.SourcesChanges$Unknown@11b358df, classpathChanges=NotAvailableForNonIncrementalRun, workingDir=D:\Programming\project\TeleVlatApp\expo-app\node_modules\expo-manifests\node_modules\expo-json-utils\android\build\kotlin\compileDebugKotlin\cacheable, multiModuleICSettings=MultiModuleICSettings(buildHistoryFile=D:\Programming\project\TeleVlatApp\expo-app\node_modules\expo-manifests\node_modules\expo-json-utils\android\build\kotlin\compileDebugKotlin\local-state\build-history.bin, useModuleDetection=true), icFeatures=IncrementalCompilationFeatures(usePreciseJavaTracking=true, withAbiSnapshot=false, preciseCompilationResultsBackup=true, keepIncrementalCompilationCachesInMemory=true, enableUnsafeIncrementalCompilationForMultiplatform=false, enableMonotonousIncrementalCompileSetExpansion=true), outputFiles=[D:\Programming\project\TeleVlatApp\expo-app\node_modules\expo-manifests\node_modules\expo-json-utils\android\build\tmp\kotlin-classes\debug, D:\Programming\project\TeleVlatApp\expo-app\node_modules\expo-manifests\node_modules\expo-json-utils\android\build\kotlin\compileDebugKotlin\cacheable, D:\Programming\project\TeleVlatApp\expo-app\node_modules\expo-manifests\node_modules\expo-json-utils\android\build\kotlin\compileDebugKotlin\local-state])
+Finished executing kotlin compiler using DAEMON strategy
+
+> Task :expo-updates-interface:compileDebugKotlin
+Adding -Xuse-inline-scopes-numbers Kotlin compiler flag for task :expo-updates-interface:compileDebugAndroidTestKotlin
+GradleBuildProject.Builder should not be accessed through AnalyticsConfiguratorService after AnalyticsService is created. Analytics information of this build might be incomplete.
+Caching disabled for task ':expo-updates-interface:compileDebugKotlin' because:
+  Build cache is disabled
+Task ':expo-updates-interface:compileDebugKotlin' is not up-to-date because:
+  Output property 'classpathSnapshotProperties.classpathSnapshotDir' file D:\Programming\project\TeleVlatApp\expo-app\node_modules\expo-updates-interface\android\build\kotlin\compileDebugKotlin\classpath-snapshot has been removed.
+  Output property 'classpathSnapshotProperties.classpathSnapshotDir' file D:\Programming\project\TeleVlatApp\expo-app\node_modules\expo-updates-interface\android\build\kotlin\compileDebugKotlin\classpath-snapshot\shrunk-classpath-snapshot.bin has been removed.
+  Output property 'destinationDirectory' file D:\Programming\project\TeleVlatApp\expo-app\node_modules\expo-updates-interface\android\build\tmp\kotlin-classes\debug has been removed.
+  and more...
+The input changes require a full rebuild for incremental task ':expo-updates-interface:compileDebugKotlin'.
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\expo-updates-interface\android\src\debug\kotlin', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\expo-updates-interface\android\src\debug\java', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\expo-updates-interface\android\src\debug\kotlin', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\expo-updates-interface\android\src\debug\java', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\expo-updates-interface\android\src\debug\kotlin', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\expo-updates-interface\android\src\debug\java', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\expo-updates-interface\android\src\main\kotlin', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\expo-updates-interface\android\src\main\kotlin', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\expo-updates-interface\android\src\main\kotlin', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\expo-updates-interface\android\src\debug\java', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\expo-updates-interface\android\src\main\kotlin', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\expo-updates-interface\android\src\debug\kotlin', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\expo-updates-interface\android\src\debug\kotlin', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\expo-updates-interface\android\src\debug\java', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\expo-updates-interface\android\src\debug\kotlin', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\expo-updates-interface\android\src\debug\java', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\expo-updates-interface\android\src\debug\kotlin', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\expo-updates-interface\android\src\debug\java', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\expo-updates-interface\android\src\main\kotlin', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\expo-updates-interface\android\src\debug\kotlin', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\expo-updates-interface\android\src\debug\java', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\expo-updates-interface\android\src\debug\kotlin', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\expo-updates-interface\android\src\debug\java', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\expo-updates-interface\android\src\debug\kotlin', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\expo-updates-interface\android\src\debug\java', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\expo-updates-interface\android\src\main\kotlin', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\expo-updates-interface\android\src\main\kotlin', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\expo-updates-interface\android\src\main\kotlin', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\expo-updates-interface\android\src\debug\java', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\expo-updates-interface\android\src\main\kotlin', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\expo-updates-interface\android\src\debug\kotlin', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\expo-updates-interface\android\src\debug\kotlin', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\expo-updates-interface\android\src\debug\java', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\expo-updates-interface\android\src\debug\kotlin', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\expo-updates-interface\android\src\debug\java', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\expo-updates-interface\android\src\debug\kotlin', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\expo-updates-interface\android\src\debug\java', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\expo-updates-interface\android\src\main\kotlin', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\expo-updates-interface\android\src\main\kotlin', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\expo-updates-interface\android\src\main\kotlin', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\expo-updates-interface\android\src\debug\java', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\expo-updates-interface\android\src\main\kotlin', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\expo-updates-interface\android\src\debug\kotlin', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\expo-updates-interface\android\src\debug\kotlin', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\expo-updates-interface\android\src\debug\java', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\expo-updates-interface\android\src\debug\kotlin', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\expo-updates-interface\android\src\debug\java', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\expo-updates-interface\android\src\debug\kotlin', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\expo-updates-interface\android\src\debug\java', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\expo-updates-interface\android\src\main\kotlin', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\expo-updates-interface\android\src\main\kotlin', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\expo-updates-interface\android\src\main\kotlin', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\expo-updates-interface\android\src\debug\java', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\expo-updates-interface\android\src\main\kotlin', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\expo-updates-interface\android\src\debug\kotlin', not found
+Kotlin source files: D:\Programming\project\TeleVlatApp\expo-app\node_modules\expo-updates-interface\android\src\main\java\expo\modules\updatesinterface\UpdatesControllerRegistry.kt, D:\Programming\project\TeleVlatApp\expo-app\node_modules\expo-updates-interface\android\src\main\java\expo\modules\updatesinterface\UpdatesInterface.kt
+Java source files: 
+Script source files: 
+Script file extensions: 
+Using Kotlin/JVM incremental compilation
+[KOTLIN] Kotlin compilation 'jdkHome' argument: null
+Options for KOTLIN DAEMON: IncrementalCompilationOptions(super=CompilationOptions(compilerMode=INCREMENTAL_COMPILER, targetPlatform=JVM, reportCategories=[0, 3], reportSeverity=2, requestedCompilationResults=[0], kotlinScriptExtensions=[]), sourceChanges=org.jetbrains.kotlin.buildtools.api.SourcesChanges$Unknown@11b358df, classpathChanges=NotAvailableForNonIncrementalRun, workingDir=D:\Programming\project\TeleVlatApp\expo-app\node_modules\expo-updates-interface\android\build\kotlin\compileDebugKotlin\cacheable, multiModuleICSettings=MultiModuleICSettings(buildHistoryFile=D:\Programming\project\TeleVlatApp\expo-app\node_modules\expo-updates-interface\android\build\kotlin\compileDebugKotlin\local-state\build-history.bin, useModuleDetection=true), icFeatures=IncrementalCompilationFeatures(usePreciseJavaTracking=true, withAbiSnapshot=false, preciseCompilationResultsBackup=true, keepIncrementalCompilationCachesInMemory=true, enableUnsafeIncrementalCompilationForMultiplatform=false, enableMonotonousIncrementalCompileSetExpansion=true), outputFiles=[D:\Programming\project\TeleVlatApp\expo-app\node_modules\expo-updates-interface\android\build\tmp\kotlin-classes\debug, D:\Programming\project\TeleVlatApp\expo-app\node_modules\expo-updates-interface\android\build\kotlin\compileDebugKotlin\cacheable, D:\Programming\project\TeleVlatApp\expo-app\node_modules\expo-updates-interface\android\build\kotlin\compileDebugKotlin\local-state])
+Finished executing kotlin compiler using DAEMON strategy
+
+> Task :expo-dom-webview:compileDebugKotlin
+Adding -Xuse-inline-scopes-numbers Kotlin compiler flag for task :expo-dom-webview:compileDebugAndroidTestKotlin
+GradleBuildProject.Builder should not be accessed through AnalyticsConfiguratorService after AnalyticsService is created. Analytics information of this build might be incomplete.
+Caching disabled for task ':expo-dom-webview:compileDebugKotlin' because:
+  Build cache is disabled
+Task ':expo-dom-webview:compileDebugKotlin' is not up-to-date because:
+  Output property 'classpathSnapshotProperties.classpathSnapshotDir' file D:\Programming\project\TeleVlatApp\expo-app\node_modules\@expo\dom-webview\android\build\kotlin\compileDebugKotlin\classpath-snapshot has been removed.
+  Output property 'classpathSnapshotProperties.classpathSnapshotDir' file D:\Programming\project\TeleVlatApp\expo-app\node_modules\@expo\dom-webview\android\build\kotlin\compileDebugKotlin\classpath-snapshot\shrunk-classpath-snapshot.bin has been removed.
+  Output property 'destinationDirectory' file D:\Programming\project\TeleVlatApp\expo-app\node_modules\@expo\dom-webview\android\build\tmp\kotlin-classes\debug has been removed.
+  and more...
+The input changes require a full rebuild for incremental task ':expo-dom-webview:compileDebugKotlin'.
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\@expo\dom-webview\android\src\debug\kotlin', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\@expo\dom-webview\android\src\debug\java', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\@expo\dom-webview\android\src\debug\kotlin', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\@expo\dom-webview\android\src\debug\java', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\@expo\dom-webview\android\src\debug\kotlin', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\@expo\dom-webview\android\src\debug\java', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\@expo\dom-webview\android\src\main\kotlin', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\@expo\dom-webview\android\src\main\kotlin', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\@expo\dom-webview\android\src\main\kotlin', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\@expo\dom-webview\android\src\debug\java', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\@expo\dom-webview\android\src\main\kotlin', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\@expo\dom-webview\android\src\debug\kotlin', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\@expo\dom-webview\android\src\debug\kotlin', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\@expo\dom-webview\android\src\debug\java', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\@expo\dom-webview\android\src\debug\kotlin', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\@expo\dom-webview\android\src\debug\java', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\@expo\dom-webview\android\src\debug\kotlin', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\@expo\dom-webview\android\src\debug\java', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\@expo\dom-webview\android\src\main\kotlin', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\@expo\dom-webview\android\src\debug\kotlin', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\@expo\dom-webview\android\src\debug\java', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\@expo\dom-webview\android\src\debug\kotlin', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\@expo\dom-webview\android\src\debug\java', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\@expo\dom-webview\android\src\debug\kotlin', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\@expo\dom-webview\android\src\debug\java', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\@expo\dom-webview\android\src\main\kotlin', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\@expo\dom-webview\android\src\main\kotlin', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\@expo\dom-webview\android\src\main\kotlin', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\@expo\dom-webview\android\src\debug\java', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\@expo\dom-webview\android\src\main\kotlin', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\@expo\dom-webview\android\src\debug\kotlin', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\@expo\dom-webview\android\src\debug\kotlin', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\@expo\dom-webview\android\src\debug\java', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\@expo\dom-webview\android\src\debug\kotlin', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\@expo\dom-webview\android\src\debug\java', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\@expo\dom-webview\android\src\debug\kotlin', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\@expo\dom-webview\android\src\debug\java', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\@expo\dom-webview\android\src\main\kotlin', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\@expo\dom-webview\android\src\main\kotlin', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\@expo\dom-webview\android\src\main\kotlin', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\@expo\dom-webview\android\src\debug\java', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\@expo\dom-webview\android\src\main\kotlin', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\@expo\dom-webview\android\src\debug\kotlin', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\@expo\dom-webview\android\src\debug\kotlin', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\@expo\dom-webview\android\src\debug\java', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\@expo\dom-webview\android\src\debug\kotlin', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\@expo\dom-webview\android\src\debug\java', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\@expo\dom-webview\android\src\debug\kotlin', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\@expo\dom-webview\android\src\debug\java', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\@expo\dom-webview\android\src\main\kotlin', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\@expo\dom-webview\android\src\main\kotlin', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\@expo\dom-webview\android\src\main\kotlin', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\@expo\dom-webview\android\src\debug\java', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\@expo\dom-webview\android\src\main\kotlin', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\@expo\dom-webview\android\src\debug\kotlin', not found
+Kotlin source files: D:\Programming\project\TeleVlatApp\expo-app\node_modules\@expo\dom-webview\android\src\main\java\expo\modules\webview\DomWebView.kt, D:\Programming\project\TeleVlatApp\expo-app\node_modules\@expo\dom-webview\android\src\main\java\expo\modules\webview\DomWebViewBridge.kt, D:\Programming\project\TeleVlatApp\expo-app\node_modules\@expo\dom-webview\android\src\main\java\expo\modules\webview\DomWebViewBrowserScripts.kt, D:\Programming\project\TeleVlatApp\expo-app\node_modules\@expo\dom-webview\android\src\main\java\expo\modules\webview\DomWebViewEvents.kt, D:\Programming\project\TeleVlatApp\expo-app\node_modules\@expo\dom-webview\android\src\main\java\expo\modules\webview\DomWebViewModule.kt, D:\Programming\project\TeleVlatApp\expo-app\node_modules\@expo\dom-webview\android\src\main\java\expo\modules\webview\DomWebViewRecords.kt, D:\Programming\project\TeleVlatApp\expo-app\node_modules\@expo\dom-webview\android\src\main\java\expo\modules\webview\DomWebViewRegistry.kt, D:\Programming\project\TeleVlatApp\expo-app\node_modules\@expo\dom-webview\android\src\main\java\expo\modules\webview\RNCWebViewBridge.kt, D:\Programming\project\TeleVlatApp\expo-app\node_modules\@expo\dom-webview\android\src\main\java\expo\modules\webview\WeakDomWebViewRef.kt
+Java source files: 
+Script source files: 
+Script file extensions: 
+Using Kotlin/JVM incremental compilation
+[KOTLIN] Kotlin compilation 'jdkHome' argument: null
+Options for KOTLIN DAEMON: IncrementalCompilationOptions(super=CompilationOptions(compilerMode=INCREMENTAL_COMPILER, targetPlatform=JVM, reportCategories=[0, 3], reportSeverity=2, requestedCompilationResults=[0], kotlinScriptExtensions=[]), sourceChanges=org.jetbrains.kotlin.buildtools.api.SourcesChanges$Unknown@11b358df, classpathChanges=NotAvailableForNonIncrementalRun, workingDir=D:\Programming\project\TeleVlatApp\expo-app\node_modules\@expo\dom-webview\android\build\kotlin\compileDebugKotlin\cacheable, multiModuleICSettings=MultiModuleICSettings(buildHistoryFile=D:\Programming\project\TeleVlatApp\expo-app\node_modules\@expo\dom-webview\android\build\kotlin\compileDebugKotlin\local-state\build-history.bin, useModuleDetection=true), icFeatures=IncrementalCompilationFeatures(usePreciseJavaTracking=true, withAbiSnapshot=false, preciseCompilationResultsBackup=true, keepIncrementalCompilationCachesInMemory=true, enableUnsafeIncrementalCompilationForMultiplatform=false, enableMonotonousIncrementalCompileSetExpansion=true), outputFiles=[D:\Programming\project\TeleVlatApp\expo-app\node_modules\@expo\dom-webview\android\build\tmp\kotlin-classes\debug, D:\Programming\project\TeleVlatApp\expo-app\node_modules\@expo\dom-webview\android\build\kotlin\compileDebugKotlin\cacheable, D:\Programming\project\TeleVlatApp\expo-app\node_modules\@expo\dom-webview\android\build\kotlin\compileDebugKotlin\local-state])
+
+> Task :expo-log-box:compileDebugKotlin
+Adding -Xuse-inline-scopes-numbers Kotlin compiler flag for task :expo-log-box:compileDebugAndroidTestKotlin
+GradleBuildProject.Builder should not be accessed through AnalyticsConfiguratorService after AnalyticsService is created. Analytics information of this build might be incomplete.
+Caching disabled for task ':expo-log-box:compileDebugKotlin' because:
+  Build cache is disabled
+Task ':expo-log-box:compileDebugKotlin' is not up-to-date because:
+  Output property 'classpathSnapshotProperties.classpathSnapshotDir' file D:\Programming\project\TeleVlatApp\expo-app\node_modules\@expo\log-box\android\build\kotlin\compileDebugKotlin\classpath-snapshot has been removed.
+  Output property 'classpathSnapshotProperties.classpathSnapshotDir' file D:\Programming\project\TeleVlatApp\expo-app\node_modules\@expo\log-box\android\build\kotlin\compileDebugKotlin\classpath-snapshot\shrunk-classpath-snapshot.bin has been removed.
+  Output property 'destinationDirectory' file D:\Programming\project\TeleVlatApp\expo-app\node_modules\@expo\log-box\android\build\tmp\kotlin-classes\debug has been removed.
+  and more...
+The input changes require a full rebuild for incremental task ':expo-log-box:compileDebugKotlin'.
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\@expo\log-box\android\src\debug\kotlin', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\@expo\log-box\android\src\debug\java', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\@expo\log-box\android\src\debug\kotlin', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\@expo\log-box\android\src\debug\java', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\@expo\log-box\android\src\debug\kotlin', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\@expo\log-box\android\src\debug\java', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\@expo\log-box\android\src\main\kotlin', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\@expo\log-box\android\src\main\java', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\@expo\log-box\android\src\main\kotlin', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\@expo\log-box\android\src\main\java', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\@expo\log-box\android\src\main\kotlin', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\@expo\log-box\android\src\main\java', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\@expo\log-box\android\src\main\java', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\@expo\log-box\android\src\debug\java', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\@expo\log-box\android\src\main\kotlin', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\@expo\log-box\android\src\debug\kotlin', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\@expo\log-box\android\src\debug\kotlin', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\@expo\log-box\android\src\debug\java', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\@expo\log-box\android\src\debug\kotlin', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\@expo\log-box\android\src\debug\java', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\@expo\log-box\android\src\debug\kotlin', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\@expo\log-box\android\src\debug\java', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\@expo\log-box\android\src\main\kotlin', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\@expo\log-box\android\src\main\java', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\@expo\log-box\android\src\main\kotlin', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\@expo\log-box\android\src\main\java', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\@expo\log-box\android\src\main\kotlin', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\@expo\log-box\android\src\main\java', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\@expo\log-box\android\src\debug\kotlin', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\@expo\log-box\android\src\debug\java', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\@expo\log-box\android\src\debug\kotlin', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\@expo\log-box\android\src\debug\java', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\@expo\log-box\android\src\debug\kotlin', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\@expo\log-box\android\src\debug\java', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\@expo\log-box\android\src\main\kotlin', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\@expo\log-box\android\src\main\java', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\@expo\log-box\android\src\main\kotlin', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\@expo\log-box\android\src\main\java', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\@expo\log-box\android\src\main\kotlin', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\@expo\log-box\android\src\main\java', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\@expo\log-box\android\src\main\java', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\@expo\log-box\android\src\debug\java', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\@expo\log-box\android\src\main\kotlin', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\@expo\log-box\android\src\debug\kotlin', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\@expo\log-box\android\src\debug\kotlin', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\@expo\log-box\android\src\debug\java', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\@expo\log-box\android\src\debug\kotlin', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\@expo\log-box\android\src\debug\java', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\@expo\log-box\android\src\debug\kotlin', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\@expo\log-box\android\src\debug\java', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\@expo\log-box\android\src\main\kotlin', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\@expo\log-box\android\src\main\java', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\@expo\log-box\android\src\main\kotlin', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\@expo\log-box\android\src\main\java', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\@expo\log-box\android\src\main\kotlin', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\@expo\log-box\android\src\main\java', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\@expo\log-box\android\src\main\java', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\@expo\log-box\android\src\debug\java', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\@expo\log-box\android\src\main\kotlin', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\@expo\log-box\android\src\debug\kotlin', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\@expo\log-box\android\src\debug\kotlin', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\@expo\log-box\android\src\debug\java', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\@expo\log-box\android\src\debug\kotlin', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\@expo\log-box\android\src\debug\java', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\@expo\log-box\android\src\debug\kotlin', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\@expo\log-box\android\src\debug\java', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\@expo\log-box\android\src\main\kotlin', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\@expo\log-box\android\src\main\java', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\@expo\log-box\android\src\main\kotlin', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\@expo\log-box\android\src\main\java', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\@expo\log-box\android\src\main\kotlin', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\@expo\log-box\android\src\main\java', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\@expo\log-box\android\src\main\java', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\@expo\log-box\android\src\debug\java', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\@expo\log-box\android\src\main\kotlin', not found
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\@expo\log-box\android\src\debug\kotlin', not found
+Kotlin source files: D:\Programming\project\TeleVlatApp\expo-app\node_modules\@expo\log-box\android\src\main\expo\modules\logbox\ExpoLogBoxDevSupportManager.kt, D:\Programming\project\TeleVlatApp\expo-app\node_modules\@expo\log-box\android\src\main\expo\modules\logbox\ExpoLogBoxPackage.kt, D:\Programming\project\TeleVlatApp\expo-app\node_modules\@expo\log-box\android\src\main\expo\modules\logbox\ExpoLogBoxReflectionExtensions.kt, D:\Programming\project\TeleVlatApp\expo-app\node_modules\@expo\log-box\android\src\main\expo\modules\logbox\ExpoLogBoxReflectionUtils.kt, D:\Programming\project\TeleVlatApp\expo-app\node_modules\@expo\log-box\android\src\main\expo\modules\logbox\ExpoLogBoxSurfaceDelegate.kt, D:\Programming\project\TeleVlatApp\expo-app\node_modules\@expo\log-box\android\src\main\expo\modules\logbox\ExpoLogBoxWebViewWrapper.kt
+Java source files: D:\Programming\project\TeleVlatApp\expo-app\node_modules\@expo\log-box\android\build\generated\source\buildConfig\debug\expo\modules\logbox\BuildConfig.java
+Script source files: 
+Script file extensions: 
+Using Kotlin/JVM incremental compilation
+[KOTLIN] Kotlin compilation 'jdkHome' argument: null
+Options for KOTLIN DAEMON: IncrementalCompilationOptions(super=CompilationOptions(compilerMode=INCREMENTAL_COMPILER, targetPlatform=JVM, reportCategories=[0, 3], reportSeverity=2, requestedCompilationResults=[0], kotlinScriptExtensions=[]), sourceChanges=org.jetbrains.kotlin.buildtools.api.SourcesChanges$Unknown@11b358df, classpathChanges=NotAvailableForNonIncrementalRun, workingDir=D:\Programming\project\TeleVlatApp\expo-app\node_modules\@expo\log-box\android\build\kotlin\compileDebugKotlin\cacheable, multiModuleICSettings=MultiModuleICSettings(buildHistoryFile=D:\Programming\project\TeleVlatApp\expo-app\node_modules\@expo\log-box\android\build\kotlin\compileDebugKotlin\local-state\build-history.bin, useModuleDetection=true), icFeatures=IncrementalCompilationFeatures(usePreciseJavaTracking=true, withAbiSnapshot=false, preciseCompilationResultsBackup=true, keepIncrementalCompilationCachesInMemory=true, enableUnsafeIncrementalCompilationForMultiplatform=false, enableMonotonousIncrementalCompileSetExpansion=true), outputFiles=[D:\Programming\project\TeleVlatApp\expo-app\node_modules\@expo\log-box\android\build\tmp\kotlin-classes\debug, D:\Programming\project\TeleVlatApp\expo-app\node_modules\@expo\log-box\android\build\kotlin\compileDebugKotlin\cacheable, D:\Programming\project\TeleVlatApp\expo-app\node_modules\@expo\log-box\android\build\kotlin\compileDebugKotlin\local-state])
+Finished executing kotlin compiler using DAEMON strategy
+
+> Task :expo-constants:createExpoFingerprint
+Custom actions are attached to task ':expo-constants:createExpoFingerprint'.
+Caching disabled for task ':expo-constants:createExpoFingerprint' because:
+  Build cache is disabled
+  Gradle would require more information to cache this task
+Task ':expo-constants:createExpoFingerprint' is not up-to-date because:
+  Task.upToDateWhen is false.
+Starting process 'command 'cmd''. Working directory: D:\Programming\project\TeleVlatApp\expo-app\android Command: cmd /c node D:\Programming\project\TeleVlatApp\expo-app\node_modules\expo-constants/scripts/createFingerprintFile.js D:\Programming\project\TeleVlatApp\expo-app\android D:\Programming\project\TeleVlatApp\expo-app\node_modules\expo-constants\android\build\generated\assets\expo-constants-fingerprint android
+Successfully started process 'command 'cmd''
+
+> Task :react-native-screens:compileDebugJavaWithJavac
+Custom actions are attached to task ':react-native-screens:compileDebugJavaWithJavac'.
+Caching disabled for task ':react-native-screens:compileDebugJavaWithJavac' because:
+  Build cache is disabled
+Task ':react-native-screens:compileDebugJavaWithJavac' is not up-to-date because:
+  Output property 'destinationDirectory' file D:\Programming\project\TeleVlatApp\expo-app\node_modules\react-native-screens\android\build\intermediates\javac\debug\compileDebugJavaWithJavac\classes has been removed.
+  Output property 'destinationDirectory' file D:\Programming\project\TeleVlatApp\expo-app\node_modules\react-native-screens\android\build\intermediates\javac\debug\compileDebugJavaWithJavac\classes\com has been removed.
+  Output property 'destinationDirectory' file D:\Programming\project\TeleVlatApp\expo-app\node_modules\react-native-screens\android\build\intermediates\javac\debug\compileDebugJavaWithJavac\classes\com\facebook has been removed.
+  and more...
+The input changes require a full rebuild for incremental task ':react-native-screens:compileDebugJavaWithJavac'.
+Compilation mode: in-process compilation
+Full recompilation is required because no incremental change information is available. This is usually caused by clean builds or changing compiler arguments.
+Compiling with toolchain 'C:\Program Files\Microsoft\jdk-17.0.12.7-hotspot'.
+file or directory 'D:\Programming\project\TeleVlatApp\expo-app\node_modules\react-native-screens\android\src\debug\java', not found
+Compiling with JDK Java compiler API.
+Class dependency analysis for incremental compilation took 0.18 secs.
+Created classpath snapshot for incremental compilation in 0.152 secs.
+
+> Task :expo-dom-webview:compileDebugKotlin
+w: file:///D:/Programming/project/TeleVlatApp/expo-app/node_modules/@expo/dom-webview/android/src/main/java/expo/modules/webview/DomWebView.kt:200:16 'var allowFileAccessFromFileURLs: Boolean' is deprecated. Deprecated in Java.
+w: file:///D:/Programming/project/TeleVlatApp/expo-app/node_modules/@expo/dom-webview/android/src/main/java/expo/modules/webview/DomWebView.kt:254:18 'fun executeOnJavaScriptThread(runnable: Runnable): Unit' is deprecated. Use RuntimeContext.schedule instead.
+Finished executing kotlin compiler using DAEMON strategy
+Build c51978c5-024c-4a91-8408-e7415f936e74 is closed
+Build bc40fb71-85a4-44dc-a4c5-df1e603aebfd is closed
+Build 8e1ae113-e41d-48de-8efa-c151370a5b31 is closed
+Build 9d49850d-d484-4344-bb63-4650c4a02266 is closed
+Build 5952e0a7-625c-4158-a5b0-879bac6aea26 is closed
+
+[Incubating] Problems report is available at: file:///D:/Programming/project/TeleVlatApp/expo-app/android/build/reports/problems/problems-report.html
+
+FAILURE: Build failed with an exception.
+
+* What went wrong:
+Execution failed for task ':react-native-reanimated:compileDebugJavaWithJavac'.
+> Compilation failed; see the compiler output below.
+  D:\Programming\project\TeleVlatApp\expo-app\node_modules\react-native-reanimated\android\src\main\java\com\swmansion\reanimated\layoutReanimation\ReanimatedUIImplementation.java:43: error: constructor UIViewOperationQueue in class UIViewOperationQueue cannot be applied to given types;
+          new UIViewOperationQueue(
+          ^
+    required: ReactApplicationContext,int
+    found:    ReactApplicationContext,ReanimatedNativeHierarchyManager,int
+    reason: actual and formal argument lists differ in length
+  D:\Programming\project\TeleVlatApp\expo-app\node_modules\react-native-reanimated\android\src\reactNativeVersionPatch\BorderRadiiDrawableUtils\latest\com\swmansion\reanimated\BorderRadiiDrawableUtils.java:21: error: method resolve in class LengthPercentage cannot be applied to given types;
+      return length.resolve(bounds.width(), bounds.height()).toPixelFromDIP().getHorizontal();
+                   ^
+    required: float
+    found:    int,int
+    reason: actual and formal argument lists differ in length
+  D:\Programming\project\TeleVlatApp\expo-app\node_modules\react-native-reanimated\android\src\reactNativeVersionPatch\ReanimatedUIManager\latest\com\swmansion\reanimated\layoutReanimation\ReanimatedUIManager.java:21: error: no suitable constructor found for UIManagerModule(ReactApplicationContext,List<ViewManager>,int)
+      super(reactContext, viewManagersList, minTimeLeftInFrameForNonBatchedOperationMs);
+      ^
+      constructor UIManagerModule.UIManagerModule(ReactApplicationContext,ViewManagerResolver,int) is not applicable
+        (argument mismatch; List<ViewManager> cannot be converted to ViewManagerResolver)
+      constructor UIManagerModule.UIManagerModule(ReactApplicationContext,List<? extends ViewManager<?,?>>,int) is not applicable
+        (argument mismatch; List<ViewManager> cannot be converted to List<? extends ViewManager<?,?>>)
+  D:\Programming\project\TeleVlatApp\expo-app\node_modules\react-native-reanimated\android\src\main\java\com\swmansion\reanimated\layoutReanimation\ReanimatedNativeHierarchyManager.java:149: error: cannot find symbol
+        super.manageChildren(tag, indicesToRemove, viewsToAdd, tagsToDelete);
+             ^
+    symbol: method manageChildren(int,int[],ViewAtIndex[],int[])
+  D:\Programming\project\TeleVlatApp\expo-app\node_modules\react-native-reanimated\android\src\main\java\com\swmansion\reanimated\layoutReanimation\ReanimatedNativeHierarchyManager.java:160: error: cannot find symbol
+        super.manageChildren(tag, indicesToRemove, viewsToAdd, tagsToDelete);
+             ^
+    symbol: method manageChildren(int,int[],ViewAtIndex[],int[])
+  D:\Programming\project\TeleVlatApp\expo-app\node_modules\react-native-reanimated\android\src\main\java\com\swmansion\reanimated\layoutReanimation\ReanimatedNativeHierarchyManager.java:178: error: cannot find symbol
+        super.manageChildren(tag, indicesToRemove, viewsToAdd, tagsToDelete);
+             ^
+    symbol: method manageChildren(int,int[],ViewAtIndex[],int[])
+  D:\Programming\project\TeleVlatApp\expo-app\node_modules\react-native-reanimated\android\src\main\java\com\swmansion\reanimated\layoutReanimation\ReanimatedNativeHierarchyManager.java:231: error: cannot find symbol
+      super.manageChildren(tag, indicesToRemove, viewsToAdd, null);
+           ^
+    symbol: method manageChildren(int,int[],ViewAtIndex[],<null>)
+  D:\Programming\project\TeleVlatApp\expo-app\node_modules\react-native-reanimated\android\src\main\java\com\swmansion\reanimated\layoutReanimation\ReanimatedNativeHierarchyManager.java:238: error: cannot find symbol
+      super.manageChildren(tag, null, null, tagsToDelete);
+           ^
+    symbol: method manageChildren(int,<null>,<null>,int[])
+  D:\Programming\project\TeleVlatApp\expo-app\node_modules\react-native-reanimated\android\src\reactNativeVersionPatch\ReanimatedUIManager\latest\com\swmansion\reanimated\layoutReanimation\ReanimatedUIManager.java:25: error: cannot find symbol
+      super.onBatchComplete();
+           ^
+    symbol: method onBatchComplete()
+  Note: Recompile with -Xlint:deprecation for details.
+  D:\Programming\project\TeleVlatApp\expo-app\node_modules\react-native-reanimated\android\src\main\java\com\facebook\react\uimanager\UIManagerReanimatedHelper.java:12: error: cannot find symbol
+    public static boolean isOperationQueueEmpty(UIImplementation uiImplementation) {
+                                                ^
+    symbol:   class UIImplementation
+    location: class UIManagerReanimatedHelper
+  D:\Programming\project\TeleVlatApp\expo-app\node_modules\react-native-reanimated\android\src\main\java\com\swmansion\reanimated\layoutReanimation\ReaLayoutAnimator.java:120: error: cannot find symbol
+    public void deleteView(final View view, final LayoutAnimationListener listener) {
+                                                  ^
+    symbol:   class LayoutAnimationListener
+    location: class ReaLayoutAnimator
+  D:\Programming\project\TeleVlatApp\expo-app\node_modules\react-native-reanimated\android\src\main\java\com\swmansion\reanimated\NodesManager.java:27: error: cannot find symbol
+  import com.facebook.react.uimanager.UIImplementation;
+                                     ^
+    symbol:   class UIImplementation
+    location: package com.facebook.react.uimanager
+  D:\Programming\project\TeleVlatApp\expo-app\node_modules\react-native-reanimated\android\src\main\java\com\swmansion\reanimated\NodesManager.java:97: error: cannot find symbol
+    private final UIImplementation mUIImplementation;
+                  ^
+    symbol:   class UIImplementation
+    location: class NodesManager
+  D:\Programming\project\TeleVlatApp\expo-app\node_modules\react-native-reanimated\android\src\main\java\com\swmansion\reanimated\ReanimatedUIManagerFactory.java:8: error: cannot find symbol
+  import com.facebook.react.uimanager.UIImplementation;
+                                     ^
+    symbol:   class UIImplementation
+    location: package com.facebook.react.uimanager
+  D:\Programming\project\TeleVlatApp\expo-app\node_modules\react-native-reanimated\android\src\reactNativeVersionPatch\ReanimatedUIManager\latest\com\swmansion\reanimated\ReanimatedModule.java:13: error: cannot find symbol
+  import com.facebook.react.uimanager.UIManagerModuleListener;
+                                     ^
+    symbol:   class UIManagerModuleListener
+    location: package com.facebook.react.uimanager
+  D:\Programming\project\TeleVlatApp\expo-app\node_modules\react-native-reanimated\android\src\main\java\com\swmansion\reanimated\layoutReanimation\ReaLayoutAnimator.java:44: error: cannot find symbol
+        return super.shouldAnimateLayout(viewToAnimate);
+               ^
+    symbol:   variable super
+    location: class ReaLayoutAnimator
+  D:\Programming\project\TeleVlatApp\expo-app\node_modules\react-native-reanimated\android\src\main\java\com\swmansion\reanimated\layoutReanimation\ReaLayoutAnimator.java:58: error: cannot find symbol
+      super.reset();
+      ^
+    symbol:   variable super
+    location: class ReaLayoutAnimator
+  D:\Programming\project\TeleVlatApp\expo-app\node_modules\react-native-reanimated\android\src\main\java\com\swmansion\reanimated\layoutReanimation\ReaLayoutAnimator.java:85: error: cannot find symbol
+        super.applyLayoutUpdate(view, x, y, width, height);
+        ^
+    symbol:   variable super
+    location: class ReaLayoutAnimator
+  D:\Programming\project\TeleVlatApp\expo-app\node_modules\react-native-reanimated\android\src\main\java\com\swmansion\reanimated\layoutReanimation\ReaLayoutAnimator.java:95: error: cannot find symbol
+          super.applyLayoutUpdate(view, x, y, width, height);
+          ^
+    symbol:   variable super
+    location: class ReaLayoutAnimator
+  D:\Programming\project\TeleVlatApp\expo-app\node_modules\react-native-reanimated\android\src\main\java\com\swmansion\reanimated\layoutReanimation\ReaLayoutAnimator.java:122: error: cannot find symbol
+        super.deleteView(view, listener);
+        ^
+    symbol:   variable super
+    location: class ReaLayoutAnimator
+  D:\Programming\project\TeleVlatApp\expo-app\node_modules\react-native-reanimated\android\src\main\java\com\swmansion\reanimated\layoutReanimation\ReaLayoutAnimator.java:134: error: cannot find symbol
+        super.deleteView(view, listener);
+        ^
+    symbol:   variable super
+    location: class ReaLayoutAnimator
+  D:\Programming\project\TeleVlatApp\expo-app\node_modules\react-native-reanimated\android\src\main\java\com\swmansion\reanimated\layoutReanimation\ReaLayoutAnimator.java:152: error: cannot find symbol
+          super.deleteView(view, listener);
+          ^
+    symbol:   variable super
+    location: class ReaLayoutAnimator
+  D:\Programming\project\TeleVlatApp\expo-app\node_modules\react-native-reanimated\android\src\main\java\com\swmansion\reanimated\layoutReanimation\ReaLayoutAnimator.java:158: error: cannot find symbol
+          super.deleteView(view, listener);
+          ^
+    symbol:   variable super
+    location: class ReaLayoutAnimator
+  D:\Programming\project\TeleVlatApp\expo-app\node_modules\react-native-reanimated\android\src\main\java\com\swmansion\reanimated\layoutReanimation\ReanimatedUIImplementation.java:66: error: cannot find symbol
+      super.manageChildren(viewTag, moveFrom, moveTo, addChildTags, addAtIndices, removeFrom);
+      ^
+    symbol:   variable super
+    location: class ReanimatedUIImplementation
+  D:\Programming\project\TeleVlatApp\expo-app\node_modules\react-native-reanimated\android\src\main\java\com\swmansion\reanimated\ReanimatedPackage.java:72: error: cannot find symbol
+      Systrace.beginSection(Systrace.TRACE_TAG_REACT_JAVA_BRIDGE, "createUIManagerModule");
+                                    ^
+    symbol:   variable TRACE_TAG_REACT_JAVA_BRIDGE
+    location: class Systrace
+  D:\Programming\project\TeleVlatApp\expo-app\node_modules\react-native-reanimated\android\src\main\java\com\swmansion\reanimated\ReanimatedPackage.java:80: error: cannot find symbol
+        Systrace.endSection(Systrace.TRACE_TAG_REACT_JAVA_BRIDGE);
+                                    ^
+    symbol:   variable TRACE_TAG_REACT_JAVA_BRIDGE
+    location: class Systrace
+  D:\Programming\project\TeleVlatApp\expo-app\node_modules\react-native-reanimated\android\src\main\java\com\swmansion\reanimated\ReanimatedUIManagerFactory.java:28: error: cannot find symbol
+      UIImplementation uiImplementation =
+      ^
+    symbol:   class UIImplementation
+    location: class ReanimatedUIManagerFactory
+  Note: Recompile with -Xlint:unchecked for details.
+  Note: Some input files use or override a deprecated API.
+  D:\Programming\project\TeleVlatApp\expo-app\node_modules\react-native-reanimated\android\src\main\java\com\swmansion\reanimated\layoutReanimation\ReanimatedNativeHierarchyManager.java:142: error: method does not override or implement a method from a supertype
+    @Override
+    ^
+  D:\Programming\project\TeleVlatApp\expo-app\node_modules\react-native-reanimated\android\src\main\java\com\swmansion\reanimated\layoutReanimation\ReaLayoutAnimator.java:56: error: method does not override or implement a method from a supertype
+    @Override
+    ^
+  D:\Programming\project\TeleVlatApp\expo-app\node_modules\react-native-reanimated\android\src\reactNativeVersionPatch\ReanimatedUIManager\latest\com\swmansion\reanimated\ReanimatedModule.java:107: error: method does not override or implement a method from a supertype
+    @Override
+    ^
+  D:\Programming\project\TeleVlatApp\expo-app\node_modules\react-native-reanimated\android\src\main\java\com\swmansion\reanimated\layoutReanimation\ReaLayoutAnimator.java:19: error: cannot find symbol
+  class ReaLayoutAnimator extends LayoutAnimationController {
+                                  ^
+    symbol: class LayoutAnimationController
+  D:\Programming\project\TeleVlatApp\expo-app\node_modules\react-native-reanimated\android\src\main\java\com\swmansion\reanimated\layoutReanimation\ReanimatedUIImplementation.java:10: error: cannot find symbol
+  public class ReanimatedUIImplementation extends UIImplementation {
+                                                  ^
+    symbol: class UIImplementation
+  D:\Programming\project\TeleVlatApp\expo-app\node_modules\react-native-reanimated\android\src\reactNativeVersionPatch\ReanimatedUIManager\latest\com\swmansion\reanimated\ReanimatedModule.java:20: error: cannot find symbol
+      implements LifecycleEventListener, UIManagerModuleListener, UIManagerListener {
+                                         ^
+    symbol: class UIManagerModuleListener
+  Note: Some input files use unchecked or unsafe operations.
+  D:\Programming\project\TeleVlatApp\expo-app\node_modules\react-native-reanimated\android\src\main\java\com\swmansion\reanimated\NodesManager.java:163: error: cannot find symbol
+              ? ((UIManagerModule) mUIManager).getUIImplementation()
+                                              ^
+    symbol:   method getUIImplementation()
+    location: class UIManagerModule
+  D:\Programming\project\TeleVlatApp\expo-app\node_modules\react-native-reanimated\android\src\reactNativeVersionPatch\ReanimatedUIManager\latest\com\swmansion\reanimated\ReanimatedModule.java:83: error: cannot find symbol
+        uiManager.addUIManagerListener(this);
+                 ^
+    symbol:   method addUIManagerListener(ReanimatedModule)
+    location: variable uiManager of type UIManagerModule
+  D:\Programming\project\TeleVlatApp\expo-app\node_modules\react-native-reanimated\android\src\main\java\com\swmansion\reanimated\layoutReanimation\ReaLayoutAnimator.java:13: error: package com.facebook.react.uimanager.layoutanimation does not exist
+  import com.facebook.react.uimanager.layoutanimation.LayoutAnimationController;
+                                                     ^
+  D:\Programming\project\TeleVlatApp\expo-app\node_modules\react-native-reanimated\android\src\main\java\com\swmansion\reanimated\layoutReanimation\ReaLayoutAnimator.java:14: error: package com.facebook.react.uimanager.layoutanimation does not exist
+  import com.facebook.react.uimanager.layoutanimation.LayoutAnimationListener;
+                                                     ^
+  37 errors
+
+* Try:
+> Check your code and dependencies to fix the compilation error(s)
+> Run with --scan to get full insights from a Build Scan (powered by Develocity).
+
+Deprecated Gradle features were used in this build, making it incompatible with Gradle 10.
+
+You can use '--warning-mode all' to show the individual deprecation warnings and determine if they come from your own scripts or plugins.
+
+For more on this, please refer to https://docs.gradle.org/9.4.1/userguide/command_line_interface.html#sec:command_line_warnings in the Gradle documentation.
+
+BUILD FAILED in 26s
+238 actionable tasks: 13 executed, 225 up-to-date
+Watched directory hierarchies: [D:\Programming\project\TeleVlatApp\expo-app\node_modules\expo-modules-core\expo-module-gradle-plugin, D:\Programming\project\TeleVlatApp\expo-app\node_modules\expo-dev-launcher\expo-dev-launcher-gradle-plugin, D:\Programming\project\TeleVlatApp\expo-app\node_modules\expo-modules-autolinking\android\expo-gradle-plugin, D:\Programming\project\TeleVlatApp\expo-app\node_modules\@react-native\gradle-plugin, D:\Programming\project\TeleVlatApp\expo-app\android]
+PS D:\Programming\project\TeleVlatApp\expo-app\android> 

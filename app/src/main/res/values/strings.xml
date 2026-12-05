@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">TeleVault Cloud</string>
+    <string name="tagline">Personal cloud storage backed by your Telegram account.</string>
+    <string name="nav_home">Home</string>
+    <string name="nav_files">Files</string>
+    <string name="nav_uploads">Uploads</string>
+    <string name="nav_search">Search</string>
+    <string name="nav_sync">Sync Status</string>
+    <string name="nav_settings">Settings</string>
+</resources>

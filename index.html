@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>TeleVault Cloud — Telegram MTProto Cloud Storage</title>
+    <meta
+      name="description"
+      content="UnLim-style personal cloud drive powered by Telegram MTProto private channel storage, virtual folders, chunked transfers, and encrypted local metadata."
+    />
+    <meta property="og:title" content="TeleVault Cloud — Telegram MTProto Cloud Storage" />
+    <meta
+      property="og:description"
+      content="UnLim-style personal cloud drive powered by Telegram MTProto private channel storage, virtual folders, chunked transfers, and encrypted local metadata."
+    />
+    <meta property="og:type" content="website" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400..700;1,9..40,400..700&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@500;600;700&display=swap"
+      rel="stylesheet"
+    />
+  </head>
+  <body class="bg-slate-50 text-slate-900 antialiased selection:bg-sky-100 selection:text-sky-900">
+    <div id="root"></div>
+    <script>
+      window.global = window.global || window;
+      window.process = window.process && typeof window.process === 'object' ? window.process : {};
+      window.process.browser = true;
+      if (typeof window.process.version !== 'string') window.process.version = '';
+      if (!window.process.versions || typeof window.process.versions !== 'object') window.process.versions = {};
+      if (!window.process.env || typeof window.process.env !== 'object') window.process.env = {};
+      if (typeof window.process.cwd !== 'function') window.process.cwd = function () { return '/'; };
+      if (typeof window.process.nextTick !== 'function') {
+        window.process.nextTick = function (fn) {
+          var args = Array.prototype.slice.call(arguments, 1);
+          Promise.resolve().then(function () { fn.apply(null, args); });
+        };
+      }
+    </script>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

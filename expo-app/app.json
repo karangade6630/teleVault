@@ -1,0 +1,99 @@
+{
+  "expo": {
+    "name": "TeleVault Cloud",
+    "slug": "televault-cloud",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "scheme": "televault",
+    "userInterfaceStyle": "automatic",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.televault.cloud",
+      "infoPlist": {
+        "NSPhotoLibraryUsageDescription": "TeleVault Cloud accesses your photo library only if you enable Automatic Backup or choose media to upload.",
+        "NSPhotoLibraryAddUsageDescription": "TeleVault Cloud saves downloaded media to your library when you choose to export it.",
+        "UIFileSharingEnabled": true,
+        "LSSupportsOpeningDocumentsInPlace": true,
+        "UIBackgroundModes": [
+          "fetch",
+          "processing"
+        ],
+        "BGTaskSchedulerPermittedIdentifiers": [
+          "TELEVAULT_CAMERA_AUTO_BACKUP"
+        ]
+      }
+    },
+    "android": {
+      "package": "com.televault.cloud",
+      "permissions": [
+        "android.permission.POST_NOTIFICATIONS",
+        "android.permission.FOREGROUND_SERVICE",
+        "android.permission.FOREGROUND_SERVICE_DATA_SYNC",
+        "android.permission.RECEIVE_BOOT_COMPLETED"
+      ],
+      "allowBackup": false,
+      "blockedPermissions": [
+        "android.permission.SYSTEM_ALERT_WINDOW"
+      ]
+    },
+    "plugins": [
+      "expo-router",
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "buildArchs": [
+              "arm64-v8a"
+            ],
+            "enableMinifyInReleaseBuilds": true,
+            "enableShrinkResourcesInReleaseBuilds": true,
+            "enablePngCrunchInReleaseBuilds": true,
+            "useLegacyPackaging": true
+          }
+        }
+      ],
+      "expo-secure-store",
+      "expo-sqlite",
+      "expo-background-task",
+      [
+        "expo-splash-screen",
+        {
+          "backgroundColor": "#F8FAFD",
+          "image": "./assets/splash-icon.png",
+          "imageWidth": 200,
+          "resizeMode": "contain",
+          "dark": {
+            "backgroundColor": "#131314",
+            "image": "./assets/splash-icon.png"
+          }
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Allow TeleVault Cloud to pick photos and videos for upload using the system Photo Picker."
+        }
+      ],
+      [
+        "expo-media-library",
+        {
+          "photosPermission": "Allow TeleVault Cloud to back up photos and videos when Auto-Backup is enabled.",
+          "savePhotosPermission": "Allow TeleVault Cloud to export downloaded files to your gallery.",
+          "isAccessMediaLocationEnabled": false
+        }
+      ],
+      [
+        "expo-notifications",
+        {
+          "color": "#0B57D0"
+        }
+      ],
+      "expo-video",
+      "expo-audio",
+      "expo-asset"
+    ],
+    "experiments": {
+      "typedRoutes": true
+    }
+  }
+}

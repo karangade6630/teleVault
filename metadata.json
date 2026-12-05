@@ -1,0 +1,8 @@
+{
+  "name": "TeleVault Cloud",
+  "description": "UnLim-style personal cloud drive powered by Telegram MTProto private channel storage, virtual folders, chunked transfers, and encrypted local metadata.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

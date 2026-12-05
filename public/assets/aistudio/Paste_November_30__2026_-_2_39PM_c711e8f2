@@ -1,0 +1,792 @@
+n 'expo-max-sdk-override-plugin'
+  [expo-max-sdk-override-plugin] This plugin will find all permissions declared with `android:maxSdkVersion`. If there exists a declaration with the `android:maxSdkVersion` annotation and another one without, the plugin will remove the annotation from the final merged manifest. In order to see a log with the changes run a clean build of the app.
+WARNING: API 'applicationVariants' is obsolete and has been replaced with 'AndroidComponentsExtension'.
+It will be removed in version 10.0 of the Android Gradle plugin.
+The legacy variant API is disabled by default in AGP 9.0, but can be re-enabled by adding 
+    android.newDsl=false
+to this project's gradle.properties file.
+For more information, see http://developer.android.com/build/r/new-dsl.
+
+To determine what is calling applicationVariants, use -Pandroid.debug.obsoleteApi=true on the command line to display more information.
+WARNING: API 'testVariants' is obsolete and has been replaced with 'AndroidComponentsExtension'.
+It will be removed in version 10.0 of the Android Gradle plugin.
+The legacy variant API is disabled by default in AGP 9.0, but can be re-enabled by adding 
+    android.newDsl=false
+to this project's gradle.properties file.
+For more information, see http://developer.android.com/build/r/new-dsl.
+
+To determine what is calling testVariants, use -Pandroid.debug.obsoleteApi=true on the command line to display more information.
+WARNING: API 'unitTestVariants' is obsolete and has been replaced with 'AndroidComponentsExtension'.
+It will be removed in version 10.0 of the Android Gradle plugin.
+The legacy variant API is disabled by default in AGP 9.0, but can be re-enabled by adding 
+    android.newDsl=false
+to this project's gradle.properties file.
+For more information, see http://developer.android.com/build/r/new-dsl.
+
+To determine what is calling unitTestVariants, use -Pandroid.debug.obsoleteApi=true on the command line to display more information.
+ ??  Applying gradle plugin 'expo-dev-launcher-gradle-plugin'
+
+> Configure project :
+[ExpoRootProject] The Kotlin Gradle plugin used by this build is 2.2.10, but the version catalog declares 2.2.0. Using the plugin version.
+[ExpoRootProject] Using the following versions:
+  - buildTools:  37.0.0
+  - minSdk:      24
+  - compileSdk:  37
+  - targetSdk:   36
+  - ndk:         27.1.12297006
+  - kotlin:      2.2.10
+  - ksp:         2.2.10-2.0.2
+[ExpoRootProject] Overriding CMake version: 3.31.6
+
+> Configure project :expo
+WARNING: API 'libraryVariants' is obsolete and has been replaced with 'AndroidComponentsExtension'.
+It will be removed in version 10.0 of the Android Gradle plugin.
+The legacy variant API is disabled by default in AGP 9.0, but can be re-enabled by adding 
+    android.newDsl=false
+to this project's gradle.properties file.
+For more information, see http://developer.android.com/build/r/new-dsl.
+
+To determine what is calling libraryVariants, use -Pandroid.debug.obsoleteApi=true on the command line to display more information.
+
+Using expo modules
+  - expo-dom-webview (58.0.2)
+  - expo-log-box (58.0.15)
+  - expo-constants (58.0.16)
+  - expo-dev-client (58.0.22)
+  - expo-dev-launcher (58.1.0)
+  - expo-dev-menu (58.0.13)
+  - expo-dev-menu-interface (58.0.2)
+  - expo-json-utils (58.0.1)
+  - expo-manifests (58.0.1)
+  - expo-modules-core (58.2.0)
+  - expo-updates-interface (58.0.1)
+  - [?] expo-application (58.1.2)
+  - [?] expo-asset (58.0.21)
+  - [?] expo-audio (58.0.12)
+  - [?] expo-background-fetch (58.0.13)
+  - [?] expo-crypto (58.0.9)
+  - [?] expo-document-picker (58.0.5)
+  - [?] expo-file-system (58.0.15)
+  - [?] expo-font (58.0.12)
+  - [?] expo-image (58.0.19)
+  - [?] expo-image-loader (58.0.3)
+  - [?] expo-image-manipulator (58.0.16)
+  - [?] expo-image-picker (58.0.10)
+  - [?] expo-keep-awake (58.0.4)
+  - [?] expo-linking (58.0.17)
+  - [?] expo-media-library (58.0.14)
+  - [?] expo-notifications (58.1.10)
+  - [?] expo-router (58.0.33)
+  - [?] expo-secure-store (58.0.3)
+  - [?] expo-sharing (58.0.24)
+  - [?] expo-splash-screen (58.0.15)
+  - [?] expo-sqlite (58.0.18)
+  - [?] expo-status-bar (58.0.5)
+  - [?] expo-task-manager (58.0.14)
+  - [?] expo-video (58.0.14)
+  - [?] unimodules-app-loader (58.0.2)
+
+
+> Configure project :react-native-nitro-modules
+[NitroModules] ? Your app is boosted by nitro modules!
+
+> Configure project :react-native-quick-crypto
+[NitroModules] ? QuickCrypto is boosted by nitro!
+[QuickCrypto] Has libsodium disabled!
+
+> Configure project :react-native-reanimated
+Android gradle plugin: 9.2.1
+Gradle: 9.4.1
+
+> Task :app:externalNativeBuildCleanDebug
+Clean react_codegen_safeareacontext-armeabi-v7a, react_codegen_QuickBase64Spec-armeabi-v7a, react_codegen_rnscreens-armeabi-v7a, appmodules-armeabi-v7a, react_codegen_NitroModulesSpec-armeabi-v7a, react_codegen_RNGetRandomValuesSpec-armeabi-v7a, react_codegen_rnsvg-armeabi-v7a, react_codegen_QuickCrypto-armeabi-v7a, react-native-quick-base64-armeabi-v7a
+C/C++: -- GLOB mismatch!
+C/C++: CMake Deprecation Warning at D:/programs/ndk/27.1.12297006/build/cmake/android.toolchain.cmake:35 (cmake_minimum_required):
+C/C++:   Compatibility with CMake < 3.10 will be removed from a future version of
+C/C++:   CMake.
+C/C++:   Update the VERSION argument <min> value.  Or, use the <min>...<max> syntax
+C/C++:   to tell CMake that the project requires at least <min> but has been updated
+C/C++:   to work with policies introduced by <max> or earlier.
+C/C++: Call Stack (most recent call first):
+C/C++:   D:/Programming/project/TeleVlatApp/expo-app/android/app/.cxx/Debug/39g65w3v/armeabi-v7a/CMakeFiles/3.31.6/CMakeSystem.cmake:6 (include)
+C/C++:   CMakeLists.txt:28 (project)
+C/C++: CMake Deprecation Warning at D:/programs/ndk/27.1.12297006/build/cmake/android-legacy.toolchain.cmake:35 (cmake_minimum_required):
+C/C++:   Compatibility with CMake < 3.10 will be removed from a future version of
+C/C++:   CMake.
+C/C++:   Update the VERSION argument <min> value.  Or, use the <min>...<max> syntax
+C/C++:   to tell CMake that the project requires at least <min> but has been updated
+C/C++:   to work with policies introduced by <max> or earlier.
+C/C++: Call Stack (most recent call first):
+C/C++:   D:/programs/ndk/27.1.12297006/build/cmake/android.toolchain.cmake:55 (include)
+C/C++:   D:/Programming/project/TeleVlatApp/expo-app/android/app/.cxx/Debug/39g65w3v/armeabi-v7a/CMakeFiles/3.31.6/CMakeSystem.cmake:6 (include)
+C/C++:   CMakeLists.txt:28 (project)
+C/C++: CMake Deprecation Warning at D:/programs/ndk/27.1.12297006/build/cmake/flags.cmake:18 (cmake_minimum_required):
+C/C++:   Compatibility with CMake < 3.10 will be removed from a future version of
+C/C++:   CMake.
+C/C++:   Update the VERSION argument <min> value.  Or, use the <min>...<max> syntax
+C/C++:   to tell CMake that the project requires at least <min> but has been updated
+C/C++:   to work with policies introduced by <max> or earlier.
+C/C++: Call Stack (most recent call first):
+C/C++:   D:/programs/cmake/3.31.6/share/cmake-3.31/Modules/Platform/Android-Clang.cmake:23 (include)
+C/C++:   D:/programs/cmake/3.31.6/share/cmake-3.31/Modules/Platform/Android-Clang-C.cmake:1 (include)
+C/C++:   D:/programs/cmake/3.31.6/share/cmake-3.31/Modules/CMakeCInformation.cmake:48 (include)
+C/C++:   CMakeLists.txt:28 (project)
+C/C++: CMake Deprecation Warning at D:/programs/ndk/27.1.12297006/build/cmake/android.toolchain.cmake:35 (cmake_minimum_required):
+C/C++:   Compatibility with CMake < 3.10 will be removed from a future version of
+C/C++:   CMake.
+C/C++:   Update the VERSION argument <min> value.  Or, use the <min>...<max> syntax
+C/C++:   to tell CMake that the project requires at least <min> but has been updated
+C/C++:   to work with policies introduced by <max> or earlier.
+C/C++: Call Stack (most recent call first):
+C/C++:   D:/Programming/project/TeleVlatApp/expo-app/android/app/.cxx/Debug/39g65w3v/armeabi-v7a/CMakeFiles/3.31.6/CMakeSystem.cmake:6 (include)
+C/C++:   D:/Programming/project/TeleVlatApp/expo-app/android/app/.cxx/Debug/39g65w3v/armeabi-v7a/CMakeFiles/_CMakeLTOTest-CXX/src/CMakeLists.txt:2 (project)
+C/C++: CMake Deprecation Warning at D:/programs/ndk/27.1.12297006/build/cmake/android-legacy.toolchain.cmake:35 (cmake_minimum_required):
+C/C++:   Compatibility with CMake < 3.10 will be removed from a future version of
+C/C++:   CMake.
+C/C++:   Update the VERSION argument <min> value.  Or, use the <min>...<max> syntax
+C/C++:   to tell CMake that the project requires at least <min> but has been updated
+C/C++:   to work with policies introduced by <max> or earlier.
+C/C++: Call Stack (most recent call first):
+C/C++:   D:/programs/ndk/27.1.12297006/build/cmake/android.toolchain.cmake:55 (include)
+C/C++:   D:/Programming/project/TeleVlatApp/expo-app/android/app/.cxx/Debug/39g65w3v/armeabi-v7a/CMakeFiles/3.31.6/CMakeSystem.cmake:6 (include)
+C/C++:   D:/Programming/project/TeleVlatApp/expo-app/android/app/.cxx/Debug/39g65w3v/armeabi-v7a/CMakeFiles/_CMakeLTOTest-CXX/src/CMakeLists.txt:2 (project)
+C/C++: CMake Deprecation Warning at D:/programs/ndk/27.1.12297006/build/cmake/flags.cmake:18 (cmake_minimum_required):
+C/C++:   Compatibility with CMake < 3.10 will be removed from a future version of
+C/C++:   CMake.
+C/C++:   Update the VERSION argument <min> value.  Or, use the <min>...<max> syntax
+C/C++:   to tell CMake that the project requires at least <min> but has been updated
+C/C++:   to work with policies introduced by <max> or earlier.
+C/C++: Call Stack (most recent call first):
+C/C++:   D:/programs/cmake/3.31.6/share/cmake-3.31/Modules/Platform/Android-Clang.cmake:23 (include)
+C/C++:   D:/programs/cmake/3.31.6/share/cmake-3.31/Modules/Platform/Android-Clang-CXX.cmake:1 (include)
+C/C++:   D:/programs/cmake/3.31.6/share/cmake-3.31/Modules/CMakeCXXInformation.cmake:48 (include)
+C/C++:   D:/Programming/project/TeleVlatApp/expo-app/android/app/.cxx/Debug/39g65w3v/armeabi-v7a/CMakeFiles/_CMakeLTOTest-CXX/src/CMakeLists.txt:2 (project)
+C/C++: CMake Deprecation Warning at D:/programs/ndk/27.1.12297006/build/cmake/android.toolchain.cmake:35 (cmake_minimum_required):
+C/C++:   Compatibility with CMake < 3.10 will be removed from a future version of
+C/C++:   CMake.
+C/C++:   Update the VERSION argument <min> value.  Or, use the <min>...<max> syntax
+C/C++:   to tell CMake that the project requires at least <min> but has been updated
+C/C++:   to work with policies introduced by <max> or earlier.
+C/C++: Call Stack (most recent call first):
+C/C++:   D:/Programming/project/TeleVlatApp/expo-app/android/app/.cxx/Debug/39g65w3v/armeabi-v7a/CMakeFiles/3.31.6/CMakeSystem.cmake:6 (include)
+C/C++:   D:/Programming/project/TeleVlatApp/expo-app/android/app/.cxx/Debug/39g65w3v/armeabi-v7a/CMakeFiles/_CMakeLTOTest-C/src/CMakeLists.txt:2 (project)
+C/C++: CMake Deprecation Warning at D:/programs/ndk/27.1.12297006/build/cmake/android-legacy.toolchain.cmake:35 (cmake_minimum_required):
+C/C++:   Compatibility with CMake < 3.10 will be removed from a future version of
+C/C++:   CMake.
+C/C++:   Update the VERSION argument <min> value.  Or, use the <min>...<max> syntax
+C/C++:   to tell CMake that the project requires at least <min> but has been updated
+C/C++:   to work with policies introduced by <max> or earlier.
+C/C++: Call Stack (most recent call first):
+C/C++:   D:/programs/ndk/27.1.12297006/build/cmake/android.toolchain.cmake:55 (include)
+C/C++:   D:/Programming/project/TeleVlatApp/expo-app/android/app/.cxx/Debug/39g65w3v/armeabi-v7a/CMakeFiles/3.31.6/CMakeSystem.cmake:6 (include)
+C/C++:   D:/Programming/project/TeleVlatApp/expo-app/android/app/.cxx/Debug/39g65w3v/armeabi-v7a/CMakeFiles/_CMakeLTOTest-C/src/CMakeLists.txt:2 (project)
+C/C++: CMake Deprecation Warning at D:/programs/ndk/27.1.12297006/build/cmake/flags.cmake:18 (cmake_minimum_required):
+C/C++:   Compatibility with CMake < 3.10 will be removed from a future version of
+C/C++:   CMake.
+C/C++:   Update the VERSION argument <min> value.  Or, use the <min>...<max> syntax
+C/C++:   to tell CMake that the project requires at least <min> but has been updated
+C/C++:   to work with policies introduced by <max> or earlier.
+C/C++: Call Stack (most recent call first):
+C/C++:   D:/programs/cmake/3.31.6/share/cmake-3.31/Modules/Platform/Android-Clang.cmake:23 (include)
+C/C++:   D:/programs/cmake/3.31.6/share/cmake-3.31/Modules/Platform/Android-Clang-C.cmake:1 (include)
+C/C++:   D:/programs/cmake/3.31.6/share/cmake-3.31/Modules/CMakeCInformation.cmake:48 (include)
+C/C++:   D:/Programming/project/TeleVlatApp/expo-app/android/app/.cxx/Debug/39g65w3v/armeabi-v7a/CMakeFiles/_CMakeLTOTest-C/src/CMakeLists.txt:2 (project)
+C/C++: CMake Warning at D:/Programming/project/TeleVlatApp/expo-app/android/app/build/generated/autolinking/src/main/jni/Android-autolinking.cmake:16 (message):
+C/C++:   React Native: Skipping autolinked library
+C/C++:   'react_codegen_RNGetRandomValuesSpec' because the source directory does not
+C/C++:   exist:
+C/C++:   D:/Programming/project/TeleVlatApp/expo-app/node_modules/react-native-get-random-values/android/build/generated/source/codegen/jni/
+C/C++: Call Stack (most recent call first):
+C/C++:   D:/Programming/project/TeleVlatApp/expo-app/node_modules/react-native/ReactAndroid/cmake-utils/ReactNative-application.cmake:94 (include)
+C/C++:   CMakeLists.txt:31 (include)
+C/C++: CMake Warning at D:/Programming/project/TeleVlatApp/expo-app/android/app/build/generated/autolinking/src/main/jni/Android-autolinking.cmake:22 (message):
+C/C++:   React Native: Skipping autolinked library 'react_codegen_NitroModulesSpec'
+C/C++:   because the source directory does not exist:
+C/C++:   D:/Programming/project/TeleVlatApp/expo-app/node_modules/react-native-nitro-modules/android/build/generated/source/codegen/jni/
+C/C++: Call Stack (most recent call first):
+C/C++:   D:/Programming/project/TeleVlatApp/expo-app/node_modules/react-native/ReactAndroid/cmake-utils/ReactNative-application.cmake:94 (include)
+C/C++:   CMakeLists.txt:31 (include)
+C/C++: CMake Deprecation Warning at D:/Programming/project/TeleVlatApp/expo-app/node_modules/@craftzdog/react-native-buffer/node_modules/react-native-quick-base64/android/CMakeLists.txt:1 (cmake_minimum_required):
+C/C++:   Compatibility with CMake < 3.10 will be removed from a future version of
+C/C++:   CMake.
+C/C++:   Update the VERSION argument <min> value.  Or, use the <min>...<max> syntax
+C/C++:   to tell CMake that the project requires at least <min> but has been updated
+C/C++:   to work with policies introduced by <max> or earlier.
+C/C++: CMake Warning at D:/Programming/project/TeleVlatApp/expo-app/android/app/build/generated/autolinking/src/main/jni/Android-autolinking.cmake:40 (message):
+C/C++:   React Native: Skipping autolinked library 'react_codegen_QuickCrypto'
+C/C++:   because the source directory does not exist:
+C/C++:   D:/Programming/project/TeleVlatApp/expo-app/node_modules/react-native-quick-crypto/android/build/generated/source/codegen/jni/
+C/C++: Call Stack (most recent call first):
+C/C++:   D:/Programming/project/TeleVlatApp/expo-app/node_modules/react-native/ReactAndroid/cmake-utils/ReactNative-application.cmake:94 (include)
+C/C++:   CMakeLists.txt:31 (include)
+C/C++: CMake Warning at D:/Programming/project/TeleVlatApp/expo-app/android/app/build/generated/autolinking/src/main/jni/Android-autolinking.cmake:46 (message):
+C/C++:   React Native: Skipping autolinked library 'react_codegen_rnreanimated'
+C/C++:   because the source directory does not exist:
+C/C++:   D:/Programming/project/TeleVlatApp/expo-app/node_modules/react-native-reanimated/android/build/generated/source/codegen/jni/
+C/C++: Call Stack (most recent call first):
+C/C++:   D:/Programming/project/TeleVlatApp/expo-app/node_modules/react-native/ReactAndroid/cmake-utils/ReactNative-application.cmake:94 (include)
+C/C++:   CMakeLists.txt:31 (include)
+
+[Incubating] Problems report is available at: file:///D:/Programming/project/TeleVlatApp/expo-app/android/build/reports/problems/problems-report.html
+
+Deprecated Gradle features were used in this build, making it incompatible with Gradle 10.
+
+You can use '--warning-mode all' to show the individual deprecation warnings and determine if they come from your own scripts or plugins.
+
+For more on this, please refer to https://docs.gradle.org/9.4.1/userguide/command_line_interface.html#sec:command_line_warnings in the Gradle documentation.
+
+BUILD SUCCESSFUL in 13s
+66 actionable tasks: 34 executed, 32 up-to-date
+npm verbose cli C:\nvm4w\nodejs\node.exe C:\Users\Admin507\AppData\Local\nvm\v26.5.1\node_modules\npm\bin\npm-cli.js
+npm info using npm@12.0.2
+npm info using node@v26.5.1
+npm verbose title npm exec expo run:android
+npm verbose argv "exec" "--" "expo" "run:android"
+npm verbose logfile logs-max:10 dir:C:\Users\Admin507\AppData\Local\npm-cache\_logs\2026-11-30T09_08_41_995Z-
+npm verbose logfile C:\Users\Admin507\AppData\Local\npm-cache\_logs\2026-11-30T09_08_41_995Z-debug-0.log
+npm notice run televault-cloud-mobile@1.0.0 npx
+npm notice run expo run:android
+env: load .env
+env: export EXPO_PUBLIC_BACKEND_AUTH_URL EXPO_PUBLIC_DEFAULT_STORAGE_CHANNEL
+› Port 8081 is being used by another process
+√ Use port 8082 instead? ... yes
+› Building app...
+Configuration on demand is an incubating feature.
+
+> Configure project :app
+WARNING: The option setting 'android.builtInKotlin=false' is deprecated.
+The current default is 'true'.
+It will be removed in version 10.0 of the Android Gradle plugin.
+WARNING: The option setting 'android.newDsl=false' is deprecated.
+The current default is 'true'.
+It will be removed in version 10.0 of the Android Gradle plugin.
+ ??  Applying gradle plugin 'expo-max-sdk-override-plugin'
+  [expo-max-sdk-override-plugin] This plugin will find all permissions declared with `android:maxSdkVersion`. If there exists a declaration with the `android:maxSdkVersion` annotation and another one without, the plugin will remove the annotation from the final merged manifest. In order to see a log with the changes run a clean build of the app.
+WARNING: API 'applicationVariants' is obsolete and has been replaced with 'AndroidComponentsExtension'.
+It will be removed in version 10.0 of the Android Gradle plugin.
+The legacy variant API is disabled by default in AGP 9.0, but can be re-enabled by adding 
+    android.newDsl=false
+to this project's gradle.properties file.
+For more information, see http://developer.android.com/build/r/new-dsl.
+
+To determine what is calling applicationVariants, use -Pandroid.debug.obsoleteApi=true on the command line to display more information.
+WARNING: API 'testVariants' is obsolete and has been replaced with 'AndroidComponentsExtension'.
+It will be removed in version 10.0 of the Android Gradle plugin.
+The legacy variant API is disabled by default in AGP 9.0, but can be re-enabled by adding 
+    android.newDsl=false
+to this project's gradle.properties file.
+For more information, see http://developer.android.com/build/r/new-dsl.
+
+To determine what is calling testVariants, use -Pandroid.debug.obsoleteApi=true on the command line to display more information.
+WARNING: API 'unitTestVariants' is obsolete and has been replaced with 'AndroidComponentsExtension'.
+It will be removed in version 10.0 of the Android Gradle plugin.
+The legacy variant API is disabled by default in AGP 9.0, but can be re-enabled by adding 
+    android.newDsl=false
+to this project's gradle.properties file.
+For more information, see http://developer.android.com/build/r/new-dsl.
+
+To determine what is calling unitTestVariants, use -Pandroid.debug.obsoleteApi=true on the command line to display more information.
+ ??  Applying gradle plugin 'expo-dev-launcher-gradle-plugin'
+WARNING: [CXX5202] This app only has 32-bit [armeabi-v7a] native libraries. Beginning August 1, 2019 Google Play store requires that all apps that include native libraries must provide 64-bit versions. For more information, visit https://g.co/64-bit-requirement
+[CXX5202] This app only has 32-bit [armeabi-v7a] native libraries. Beginning August 1, 2019 Google Play store requires that all apps that include native libraries must provide 64-bit versions. For more information, visit https://g.co/64-bit-requirement
+WARNING: [CXX5202] This app only has 32-bit [armeabi-v7a] native libraries. Beginning August 1, 2019 Google Play store requires that all apps that include native libraries must provide 64-bit versions. For more information, visit https://g.co/64-bit-requirement
+[CXX5202] This app only has 32-bit [armeabi-v7a] native libraries. Beginning August 1, 2019 Google Play store requires that all apps that include native libraries must provide 64-bit versions. For more information, visit https://g.co/64-bit-requirement
+WARNING: [CXX5202] This app only has 32-bit [armeabi-v7a] native libraries. Beginning August 1, 2019 Google Play store requires that all apps that include native libraries must provide 64-bit versions. For more information, visit https://g.co/64-bit-requirement
+[CXX5202] This app only has 32-bit [armeabi-v7a] native libraries. Beginning August 1, 2019 Google Play store requires that all apps that include native libraries must provide 64-bit versions. For more information, visit https://g.co/64-bit-requirement
+
+> Configure project :
+[ExpoRootProject] The Kotlin Gradle plugin used by this build is 2.2.10, but the version catalog declares 2.2.0. Using the plugin version.
+[ExpoRootProject] Using the following versions:
+  - buildTools:  37.0.0
+  - minSdk:      24
+  - compileSdk:  37
+  - targetSdk:   36
+  - ndk:         27.1.12297006
+  - kotlin:      2.2.10
+  - ksp:         2.2.10-2.0.2
+[ExpoRootProject] Overriding CMake version: 3.31.6
+
+> Configure project :expo-modules-core
+WARNING: [CXX5202] This app only has 32-bit [armeabi-v7a] native libraries. Beginning August 1, 2019 Google Play store requires that all apps that include native libraries must provide 64-bit versions. For more information, visit https://g.co/64-bit-requirement
+[CXX5202] This app only has 32-bit [armeabi-v7a] native libraries. Beginning August 1, 2019 Google Play store requires that all apps that include native libraries must provide 64-bit versions. For more information, visit https://g.co/64-bit-requirement
+WARNING: [CXX5202] This app only has 32-bit [armeabi-v7a] native libraries. Beginning August 1, 2019 Google Play store requires that all apps that include native libraries must provide 64-bit versions. For more information, visit https://g.co/64-bit-requirement
+[CXX5202] This app only has 32-bit [armeabi-v7a] native libraries. Beginning August 1, 2019 Google Play store requires that all apps that include native libraries must provide 64-bit versions. For more information, visit https://g.co/64-bit-requirement
+
+> Configure project :expo
+WARNING: API 'libraryVariants' is obsolete and has been replaced with 'AndroidComponentsExtension'.
+It will be removed in version 10.0 of the Android Gradle plugin.
+The legacy variant API is disabled by default in AGP 9.0, but can be re-enabled by adding 
+    android.newDsl=false
+to this project's gradle.properties file.
+For more information, see http://developer.android.com/build/r/new-dsl.
+
+To determine what is calling libraryVariants, use -Pandroid.debug.obsoleteApi=true on the command line to display more information.
+
+Using expo modules
+  - expo-dom-webview (58.0.2)
+  - expo-log-box (58.0.15)
+  - expo-constants (58.0.16)
+  - expo-dev-client (58.0.22)
+  - expo-dev-launcher (58.1.0)
+  - expo-dev-menu (58.0.13)
+  - expo-dev-menu-interface (58.0.2)
+  - expo-json-utils (58.0.1)
+  - expo-manifests (58.0.1)
+  - expo-modules-core (58.2.0)
+  - expo-updates-interface (58.0.1)
+  - [?] expo-application (58.1.2)
+  - [?] expo-asset (58.0.21)
+  - [?] expo-audio (58.0.12)
+  - [?] expo-background-fetch (58.0.13)
+  - [?] expo-crypto (58.0.9)
+  - [?] expo-document-picker (58.0.5)
+  - [?] expo-file-system (58.0.15)
+  - [?] expo-font (58.0.12)
+  - [?] expo-image (58.0.19)
+  - [?] expo-image-loader (58.0.3)
+  - [?] expo-image-manipulator (58.0.16)
+  - [?] expo-image-picker (58.0.10)
+  - [?] expo-keep-awake (58.0.4)
+  - [?] expo-linking (58.0.17)
+  - [?] expo-media-library (58.0.14)
+  - [?] expo-notifications (58.1.10)
+  - [?] expo-router (58.0.33)
+  - [?] expo-secure-store (58.0.3)
+  - [?] expo-sharing (58.0.24)
+  - [?] expo-splash-screen (58.0.15)
+  - [?] expo-sqlite (58.0.18)
+  - [?] expo-status-bar (58.0.5)
+  - [?] expo-task-manager (58.0.14)
+  - [?] expo-video (58.0.14)
+  - [?] unimodules-app-loader (58.0.2)
+
+
+> Configure project :react-native-nitro-modules
+[NitroModules] ? Your app is boosted by nitro modules!
+WARNING: [CXX5202] This app only has 32-bit [armeabi-v7a] native libraries. Beginning August 1, 2019 Google Play store requires that all apps that include native libraries must provide 64-bit versions. For more information, visit https://g.co/64-bit-requirement
+[CXX5202] This app only has 32-bit [armeabi-v7a] native libraries. Beginning August 1, 2019 Google Play store requires that all apps that include native libraries must provide 64-bit versions. For more information, visit https://g.co/64-bit-requirement
+WARNING: [CXX5202] This app only has 32-bit [armeabi-v7a] native libraries. Beginning August 1, 2019 Google Play store requires that all apps that include native libraries must provide 64-bit versions. For more information, visit https://g.co/64-bit-requirement
+[CXX5202] This app only has 32-bit [armeabi-v7a] native libraries. Beginning August 1, 2019 Google Play store requires that all apps that include native libraries must provide 64-bit versions. For more information, visit https://g.co/64-bit-requirement
+
+> Configure project :react-native-quick-crypto
+[NitroModules] ? QuickCrypto is boosted by nitro!
+[QuickCrypto] Has libsodium disabled!
+WARNING: [CXX5202] This app only has 32-bit [armeabi-v7a] native libraries. Beginning August 1, 2019 Google Play store requires that all apps that include native libraries must provide 64-bit versions. For more information, visit https://g.co/64-bit-requirement
+[CXX5202] This app only has 32-bit [armeabi-v7a] native libraries. Beginning August 1, 2019 Google Play store requires that all apps that include native libraries must provide 64-bit versions. For more information, visit https://g.co/64-bit-requirement
+WARNING: [CXX5202] This app only has 32-bit [armeabi-v7a] native libraries. Beginning August 1, 2019 Google Play store requires that all apps that include native libraries must provide 64-bit versions. For more information, visit https://g.co/64-bit-requirement
+[CXX5202] This app only has 32-bit [armeabi-v7a] native libraries. Beginning August 1, 2019 Google Play store requires that all apps that include native libraries must provide 64-bit versions. For more information, visit https://g.co/64-bit-requirement
+
+> Configure project :react-native-reanimated
+Android gradle plugin: 9.2.1
+Gradle: 9.4.1
+WARNING: [CXX5202] This app only has 32-bit [armeabi-v7a] native libraries. Beginning August 1, 2019 Google Play store requires that all apps that include native libraries must provide 64-bit versions. For more information, visit https://g.co/64-bit-requirement
+[CXX5202] This app only has 32-bit [armeabi-v7a] native libraries. Beginning August 1, 2019 Google Play store requires that all apps that include native libraries must provide 64-bit versions. For more information, visit https://g.co/64-bit-requirement
+WARNING: [CXX5202] This app only has 32-bit [armeabi-v7a] native libraries. Beginning August 1, 2019 Google Play store requires that all apps that include native libraries must provide 64-bit versions. For more information, visit https://g.co/64-bit-requirement
+[CXX5202] This app only has 32-bit [armeabi-v7a] native libraries. Beginning August 1, 2019 Google Play store requires that all apps that include native libraries must provide 64-bit versions. For more information, visit https://g.co/64-bit-requirement
+
+> Configure project :react-native-screens
+WARNING: [CXX5202] This app only has 32-bit [armeabi-v7a] native libraries. Beginning August 1, 2019 Google Play store requires that all apps that include native libraries must provide 64-bit versions. For more information, visit https://g.co/64-bit-requirement
+[CXX5202] This app only has 32-bit [armeabi-v7a] native libraries. Beginning August 1, 2019 Google Play store requires that all apps that include native libraries must provide 64-bit versions. For more information, visit https://g.co/64-bit-requirement
+WARNING: [CXX5202] This app only has 32-bit [armeabi-v7a] native libraries. Beginning August 1, 2019 Google Play store requires that all apps that include native libraries must provide 64-bit versions. For more information, visit https://g.co/64-bit-requirement
+[CXX5202] This app only has 32-bit [armeabi-v7a] native libraries. Beginning August 1, 2019 Google Play store requires that all apps that include native libraries must provide 64-bit versions. For more information, visit https://g.co/64-bit-requirement
+
+> Task :expo-constants:createDebugExpoConfig
+env: load .env
+env: export EXPO_PUBLIC_BACKEND_AUTH_URL EXPO_PUBLIC_DEFAULT_STORAGE_CHANNEL
+
+> Task :react-native-quick-crypto:generateCodegenSchemaFromJavaScript
+No modules to process in combine-js-to-schema-cli. If this is unexpected, please check if you set up your NativeComponent correctly. See combine-js-to-schema.js for how codegen finds modules.
+
+> Task :react-native-reanimated:compileDebugJavaWithJavac
+D:\Programming\project\TeleVlatApp\expo-app\node_modules\react-native-reanimated\android\src\main\java\com\facebook\react\uimanager\UIManagerReanimatedHelper.java:12: error: cannot find symbol
+  public static boolean isOperationQueueEmpty(UIImplementation uiImplementation) {
+                                              ^
+  symbol:   class UIImplementation
+  location: class UIManagerReanimatedHelper
+D:\Programming\project\TeleVlatApp\expo-app\node_modules\react-native-reanimated\android\src\main\java\com\swmansion\reanimated\layoutReanimation\ReaLayoutAnimator.java:13: error: package com.facebook.react.uimanager.layoutanimation does not exist
+import com.facebook.react.uimanager.layoutanimation.LayoutAnimationController;
+                                                   ^
+D:\Programming\project\TeleVlatApp\expo-app\node_modules\react-native-reanimated\android\src\main\java\com\swmansion\reanimated\layoutReanimation\ReaLayoutAnimator.java:14: error: package com.facebook.react.uimanager.layoutanimation does not exist
+import com.facebook.react.uimanager.layoutanimation.LayoutAnimationListener;
+                                                   ^
+D:\Programming\project\TeleVlatApp\expo-app\node_modules\react-native-reanimated\android\src\main\java\com\swmansion\reanimated\layoutReanimation\ReaLayoutAnimator.java:19: error: cannot find symbol
+class ReaLayoutAnimator extends LayoutAnimationController {
+                                ^
+  symbol: class LayoutAnimationController
+D:\Programming\project\TeleVlatApp\expo-app\node_modules\react-native-reanimated\android\src\main\java\com\swmansion\reanimated\layoutReanimation\ReaLayoutAnimator.java:120: error: cannot find symbol
+  public void deleteView(final View view, final LayoutAnimationListener listener) {
+                                                ^
+  symbol:   class LayoutAnimationListener
+  location: class ReaLayoutAnimator
+D:\Programming\project\TeleVlatApp\expo-app\node_modules\react-native-reanimated\android\src\main\java\com\swmansion\reanimated\layoutReanimation\ReanimatedUIImplementation.java:10: error: cannot find symbol
+public class ReanimatedUIImplementation extends UIImplementation {
+                                                ^
+  symbol: class UIImplementation
+D:\Programming\project\TeleVlatApp\expo-app\node_modules\react-native-reanimated\android\src\main\java\com\swmansion\reanimated\NodesManager.java:27: error: cannot find symbol
+import com.facebook.react.uimanager.UIImplementation;
+                                   ^
+  symbol:   class UIImplementation
+  location: package com.facebook.react.uimanager
+D:\Programming\project\TeleVlatApp\expo-app\node_modules\react-native-reanimated\android\src\main\java\com\swmansion\reanimated\NodesManager.java:97: error: cannot find symbol
+  private final UIImplementation mUIImplementation;
+                ^
+  symbol:   class UIImplementation
+  location: class NodesManager
+D:\Programming\project\TeleVlatApp\expo-app\node_modules\react-native-reanimated\android\src\main\java\com\swmansion\reanimated\ReanimatedUIManagerFactory.java:8: error: cannot find symbol
+import com.facebook.react.uimanager.UIImplementation;
+                                   ^
+  symbol:   class UIImplementation
+  location: package com.facebook.react.uimanager
+D:\Programming\project\TeleVlatApp\expo-app\node_modules\react-native-reanimated\android\src\reactNativeVersionPatch\ReanimatedUIManager\latest\com\swmansion\reanimated\ReanimatedModule.java:13: error: cannot find symbol
+import com.facebook.react.uimanager.UIManagerModuleListener;
+                                   ^
+  symbol:   class UIManagerModuleListener
+  location: package com.facebook.react.uimanager
+D:\Programming\project\TeleVlatApp\expo-app\node_modules\react-native-reanimated\android\src\reactNativeVersionPatch\ReanimatedUIManager\latest\com\swmansion\reanimated\ReanimatedModule.java:20: error: cannot find symbol
+    implements LifecycleEventListener, UIManagerModuleListener, UIManagerListener {
+                                       ^
+  symbol: class UIManagerModuleListener
+D:\Programming\project\TeleVlatApp\expo-app\node_modules\react-native-reanimated\android\src\main\java\com\swmansion\reanimated\layoutReanimation\ReanimatedNativeHierarchyManager.java:142: error: method does not override or implement a method from a supertype
+  @Override
+  ^
+D:\Programming\project\TeleVlatApp\expo-app\node_modules\react-native-reanimated\android\src\main\java\com\swmansion\reanimated\layoutReanimation\ReanimatedNativeHierarchyManager.java:149: error: cannot find symbol
+      super.manageChildren(tag, indicesToRemove, viewsToAdd, tagsToDelete);
+           ^
+  symbol: method manageChildren(int,int[],ViewAtIndex[],int[])
+D:\Programming\project\TeleVlatApp\expo-app\node_modules\react-native-reanimated\android\src\main\java\com\swmansion\reanimated\layoutReanimation\ReanimatedNativeHierarchyManager.java:160: error: cannot find symbol
+      super.manageChildren(tag, indicesToRemove, viewsToAdd, tagsToDelete);
+           ^
+  symbol: method manageChildren(int,int[],ViewAtIndex[],int[])
+D:\Programming\project\TeleVlatApp\expo-app\node_modules\react-native-reanimated\android\src\main\java\com\swmansion\reanimated\layoutReanimation\ReanimatedNativeHierarchyManager.java:178: error: cannot find symbol
+      super.manageChildren(tag, indicesToRemove, viewsToAdd, tagsToDelete);
+           ^
+  symbol: method manageChildren(int,int[],ViewAtIndex[],int[])
+D:\Programming\project\TeleVlatApp\expo-app\node_modules\react-native-reanimated\android\src\main\java\com\swmansion\reanimated\layoutReanimation\ReanimatedNativeHierarchyManager.java:231: error: cannot find symbol
+    super.manageChildren(tag, indicesToRemove, viewsToAdd, null);
+         ^
+  symbol: method manageChildren(int,int[],ViewAtIndex[],<null>)
+D:\Programming\project\TeleVlatApp\expo-app\node_modules\react-native-reanimated\android\src\main\java\com\swmansion\reanimated\layoutReanimation\ReanimatedNativeHierarchyManager.java:238: error: cannot find symbol
+    super.manageChildren(tag, null, null, tagsToDelete);
+         ^
+  symbol: method manageChildren(int,<null>,<null>,int[])
+D:\Programming\project\TeleVlatApp\expo-app\node_modules\react-native-reanimated\android\src\main\java\com\swmansion\reanimated\layoutReanimation\ReaLayoutAnimator.java:44: error: cannot find symbol
+      return super.shouldAnimateLayout(viewToAnimate);
+             ^
+  symbol:   variable super
+  location: class ReaLayoutAnimator
+D:\Programming\project\TeleVlatApp\expo-app\node_modules\react-native-reanimated\android\src\main\java\com\swmansion\reanimated\layoutReanimation\ReaLayoutAnimator.java:56: error: method does not override or implement a method from a supertype
+  @Override
+  ^
+D:\Programming\project\TeleVlatApp\expo-app\node_modules\react-native-reanimated\android\src\main\java\com\swmansion\reanimated\layoutReanimation\ReaLayoutAnimator.java:58: error: cannot find symbol
+    super.reset();
+    ^
+  symbol:   variable super
+  location: class ReaLayoutAnimator
+D:\Programming\project\TeleVlatApp\expo-app\node_modules\react-native-reanimated\android\src\main\java\com\swmansion\reanimated\layoutReanimation\ReaLayoutAnimator.java:85: error: cannot find symbol
+      super.applyLayoutUpdate(view, x, y, width, height);
+      ^
+  symbol:   variable super
+  location: class ReaLayoutAnimator
+D:\Programming\project\TeleVlatApp\expo-app\node_modules\react-native-reanimated\android\src\main\java\com\swmansion\reanimated\layoutReanimation\ReaLayoutAnimator.java:95: error: cannot find symbol
+        super.applyLayoutUpdate(view, x, y, width, height);
+        ^
+  symbol:   variable super
+  location: class ReaLayoutAnimator
+D:\Programming\project\TeleVlatApp\expo-app\node_modules\react-native-reanimated\android\src\main\java\com\swmansion\reanimated\layoutReanimation\ReaLayoutAnimator.java:122: error: cannot find symbol
+      super.deleteView(view, listener);
+      ^
+  symbol:   variable super
+  location: class ReaLayoutAnimator
+D:\Programming\project\TeleVlatApp\expo-app\node_modules\react-native-reanimated\android\src\main\java\com\swmansion\reanimated\layoutReanimation\ReaLayoutAnimator.java:134: error: cannot find symbol
+      super.deleteView(view, listener);
+      ^
+  symbol:   variable super
+  location: class ReaLayoutAnimator
+D:\Programming\project\TeleVlatApp\expo-app\node_modules\react-native-reanimated\android\src\main\java\com\swmansion\reanimated\layoutReanimation\ReaLayoutAnimator.java:152: error: cannot find symbol
+        super.deleteView(view, listener);
+        ^
+  symbol:   variable super
+  location: class ReaLayoutAnimator
+D:\Programming\project\TeleVlatApp\expo-app\node_modules\react-native-reanimated\android\src\main\java\com\swmansion\reanimated\layoutReanimation\ReaLayoutAnimator.java:158: error: cannot find symbol
+        super.deleteView(view, listener);
+        ^
+  symbol:   variable super
+  location: class ReaLayoutAnimator
+D:\Programming\project\TeleVlatApp\expo-app\node_modules\react-native-reanimated\android\src\main\java\com\swmansion\reanimated\layoutReanimation\ReanimatedUIImplementation.java:43: error: constructor UIViewOperationQueue in class UIViewOperationQueue cannot be applied to given types;
+        new UIViewOperationQueue(
+        ^
+  required: ReactApplicationContext,int
+  found:    ReactApplicationContext,ReanimatedNativeHierarchyManager,int
+  reason: actual and formal argument lists differ in length
+D:\Programming\project\TeleVlatApp\expo-app\node_modules\react-native-reanimated\android\src\main\java\com\swmansion\reanimated\layoutReanimation\ReanimatedUIImplementation.java:66: error: cannot find symbol
+    super.manageChildren(viewTag, moveFrom, moveTo, addChildTags, addAtIndices, removeFrom);
+    ^
+  symbol:   variable super
+  location: class ReanimatedUIImplementation
+D:\Programming\project\TeleVlatApp\expo-app\node_modules\react-native-reanimated\android\src\main\java\com\swmansion\reanimated\NodesManager.java:163: error: cannot find symbol
+            ? ((UIManagerModule) mUIManager).getUIImplementation()
+                                            ^
+  symbol:   method getUIImplementation()
+  location: class UIManagerModule
+D:\Programming\project\TeleVlatApp\expo-app\node_modules\react-native-reanimated\android\src\main\java\com\swmansion\reanimated\ReanimatedPackage.java:72: error: cannot find symbol
+    Systrace.beginSection(Systrace.TRACE_TAG_REACT_JAVA_BRIDGE, "createUIManagerModule");
+                                  ^
+  symbol:   variable TRACE_TAG_REACT_JAVA_BRIDGE
+  location: class Systrace
+D:\Programming\project\TeleVlatApp\expo-app\node_modules\react-native-reanimated\android\src\main\java\com\swmansion\reanimated\ReanimatedPackage.java:80: error: cannot find symbol
+      Systrace.endSection(Systrace.TRACE_TAG_REACT_JAVA_BRIDGE);
+                                  ^
+  symbol:   variable TRACE_TAG_REACT_JAVA_BRIDGE
+  location: class Systrace
+D:\Programming\project\TeleVlatApp\expo-app\node_modules\react-native-reanimated\android\src\main\java\com\swmansion\reanimated\ReanimatedUIManagerFactory.java:28: error: cannot find symbol
+    UIImplementation uiImplementation =
+    ^
+  symbol:   class UIImplementation
+  location: class ReanimatedUIManagerFactory
+D:\Programming\project\TeleVlatApp\expo-app\node_modules\react-native-reanimated\android\src\reactNativeVersionPatch\ReanimatedUIManager\latest\com\swmansion\reanimated\layoutReanimation\ReanimatedUIManager.java:21: error: no suitable constructor found for UIManagerModule(ReactApplicationContext,List<ViewManager>,int)
+    super(reactContext, viewManagersList, minTimeLeftInFrameForNonBatchedOperationMs);
+    ^
+    constructor UIManagerModule.UIManagerModule(ReactApplicationContext,ViewManagerResolver,int) is not applicable
+      (argument mismatch; List<ViewManager> cannot be converted to ViewManagerResolver)
+    constructor UIManagerModule.UIManagerModule(ReactApplicationContext,List<? extends ViewManager<?,?>>,int) is not applicable
+      (argument mismatch; List<ViewManager> cannot be converted to List<? extends ViewManager<?,?>>)
+D:\Programming\project\TeleVlatApp\expo-app\node_modules\react-native-reanimated\android\src\reactNativeVersionPatch\ReanimatedUIManager\latest\com\swmansion\reanimated\layoutReanimation\ReanimatedUIManager.java:25: error: cannot find symbol
+    super.onBatchComplete();
+         ^
+  symbol: method onBatchComplete()
+D:\Programming\project\TeleVlatApp\expo-app\node_modules\react-native-reanimated\android\src\reactNativeVersionPatch\ReanimatedUIManager\latest\com\swmansion\reanimated\ReanimatedModule.java:83: error: cannot find symbol
+      uiManager.addUIManagerListener(this);
+               ^
+  symbol:   method addUIManagerListener(ReanimatedModule)
+  location: variable uiManager of type UIManagerModule
+D:\Programming\project\TeleVlatApp\expo-app\node_modules\react-native-reanimated\android\src\reactNativeVersionPatch\ReanimatedUIManager\latest\com\swmansion\reanimated\ReanimatedModule.java:107: error: method does not override or implement a method from a supertype
+  @Override
+  ^
+D:\Programming\project\TeleVlatApp\expo-app\node_modules\react-native-reanimated\android\src\reactNativeVersionPatch\BorderRadiiDrawableUtils\latest\com\swmansion\reanimated\BorderRadiiDrawableUtils.java:21: error: method resolve in class LengthPercentage cannot be applied to given types;
+    return length.resolve(bounds.width(), bounds.height()).toPixelFromDIP().getHorizontal();
+                 ^
+  required: float
+  found:    int,int
+  reason: actual and formal argument lists differ in length
+Note: Some input files use or override a deprecated API.
+Note: Recompile with -Xlint:deprecation for details.
+Note: Some input files use unchecked or unsafe operations.
+Note: Recompile with -Xlint:unchecked for details.
+37 errors
+
+> Task :react-native-reanimated:compileDebugJavaWithJavac FAILED
+
+[Incubating] Problems report is available at: file:///D:/Programming/project/TeleVlatApp/expo-app/android/build/reports/problems/problems-report.html
+
+FAILURE: Build failed with an exception.
+
+* What went wrong:
+Execution failed for task ':react-native-reanimated:compileDebugJavaWithJavac'.
+> Compilation failed; see the compiler output below.
+  D:\Programming\project\TeleVlatApp\expo-app\node_modules\react-native-reanimated\android\src\main\java\com\swmansion\reanimated\layoutReanimation\ReanimatedUIImplementation.java:43: error: constructor UIViewOperationQueue in class UIViewOperationQueue cannot be applied to given types;
+          new UIViewOperationQueue(
+          ^
+    required: ReactApplicationContext,int
+    found:    ReactApplicationContext,ReanimatedNativeHierarchyManager,int
+    reason: actual and formal argument lists differ in length
+  D:\Programming\project\TeleVlatApp\expo-app\node_modules\react-native-reanimated\android\src\reactNativeVersionPatch\BorderRadiiDrawableUtils\latest\com\swmansion\reanimated\BorderRadiiDrawableUtils.java:21: error: method resolve in class LengthPercentage cannot be applied to given types;
+      return length.resolve(bounds.width(), bounds.height()).toPixelFromDIP().getHorizontal();
+                   ^
+    required: float
+    found:    int,int
+    reason: actual and formal argument lists differ in length
+  D:\Programming\project\TeleVlatApp\expo-app\node_modules\react-native-reanimated\android\src\reactNativeVersionPatch\ReanimatedUIManager\latest\com\swmansion\reanimated\layoutReanimation\ReanimatedUIManager.java:21: error: no suitable constructor found for UIManagerModule(ReactApplicationContext,List<ViewManager>,int)
+      super(reactContext, viewManagersList, minTimeLeftInFrameForNonBatchedOperationMs);
+      ^
+      constructor UIManagerModule.UIManagerModule(ReactApplicationContext,ViewManagerResolver,int) is not applicable
+        (argument mismatch; List<ViewManager> cannot be converted to ViewManagerResolver)
+      constructor UIManagerModule.UIManagerModule(ReactApplicationContext,List<? extends ViewManager<?,?>>,int) is not applicable
+        (argument mismatch; List<ViewManager> cannot be converted to List<? extends ViewManager<?,?>>)
+  D:\Programming\project\TeleVlatApp\expo-app\node_modules\react-native-reanimated\android\src\main\java\com\swmansion\reanimated\layoutReanimation\ReanimatedNativeHierarchyManager.java:149: error: cannot find symbol
+        super.manageChildren(tag, indicesToRemove, viewsToAdd, tagsToDelete);
+             ^
+    symbol: method manageChildren(int,int[],ViewAtIndex[],int[])
+  D:\Programming\project\TeleVlatApp\expo-app\node_modules\react-native-reanimated\android\src\main\java\com\swmansion\reanimated\layoutReanimation\ReanimatedNativeHierarchyManager.java:160: error: cannot find symbol
+        super.manageChildren(tag, indicesToRemove, viewsToAdd, tagsToDelete);
+             ^
+    symbol: method manageChildren(int,int[],ViewAtIndex[],int[])
+  D:\Programming\project\TeleVlatApp\expo-app\node_modules\react-native-reanimated\android\src\main\java\com\swmansion\reanimated\layoutReanimation\ReanimatedNativeHierarchyManager.java:178: error: cannot find symbol
+        super.manageChildren(tag, indicesToRemove, viewsToAdd, tagsToDelete);
+             ^
+    symbol: method manageChildren(int,int[],ViewAtIndex[],int[])
+  D:\Programming\project\TeleVlatApp\expo-app\node_modules\react-native-reanimated\android\src\main\java\com\swmansion\reanimated\layoutReanimation\ReanimatedNativeHierarchyManager.java:231: error: cannot find symbol
+      super.manageChildren(tag, indicesToRemove, viewsToAdd, null);
+           ^
+    symbol: method manageChildren(int,int[],ViewAtIndex[],<null>)
+  D:\Programming\project\TeleVlatApp\expo-app\node_modules\react-native-reanimated\android\src\main\java\com\swmansion\reanimated\layoutReanimation\ReanimatedNativeHierarchyManager.java:238: error: cannot find symbol
+      super.manageChildren(tag, null, null, tagsToDelete);
+           ^
+    symbol: method manageChildren(int,<null>,<null>,int[])
+  D:\Programming\project\TeleVlatApp\expo-app\node_modules\react-native-reanimated\android\src\reactNativeVersionPatch\ReanimatedUIManager\latest\com\swmansion\reanimated\layoutReanimation\ReanimatedUIManager.java:25: error: cannot find symbol
+      super.onBatchComplete();
+           ^
+    symbol: method onBatchComplete()
+  Note: Recompile with -Xlint:deprecation for details.
+  D:\Programming\project\TeleVlatApp\expo-app\node_modules\react-native-reanimated\android\src\main\java\com\facebook\react\uimanager\UIManagerReanimatedHelper.java:12: error: cannot find symbol
+    public static boolean isOperationQueueEmpty(UIImplementation uiImplementation) {
+                                                ^
+    symbol:   class UIImplementation
+    location: class UIManagerReanimatedHelper
+  D:\Programming\project\TeleVlatApp\expo-app\node_modules\react-native-reanimated\android\src\main\java\com\swmansion\reanimated\layoutReanimation\ReaLayoutAnimator.java:120: error: cannot find symbol
+    public void deleteView(final View view, final LayoutAnimationListener listener) {
+                                                  ^
+    symbol:   class LayoutAnimationListener
+    location: class ReaLayoutAnimator
+  D:\Programming\project\TeleVlatApp\expo-app\node_modules\react-native-reanimated\android\src\main\java\com\swmansion\reanimated\NodesManager.java:27: error: cannot find symbol
+  import com.facebook.react.uimanager.UIImplementation;
+                                     ^
+    symbol:   class UIImplementation
+    location: package com.facebook.react.uimanager
+  D:\Programming\project\TeleVlatApp\expo-app\node_modules\react-native-reanimated\android\src\main\java\com\swmansion\reanimated\NodesManager.java:97: error: cannot find symbol
+    private final UIImplementation mUIImplementation;
+                  ^
+    symbol:   class UIImplementation
+    location: class NodesManager
+  D:\Programming\project\TeleVlatApp\expo-app\node_modules\react-native-reanimated\android\src\main\java\com\swmansion\reanimated\ReanimatedUIManagerFactory.java:8: error: cannot find symbol
+  import com.facebook.react.uimanager.UIImplementation;
+                                     ^
+    symbol:   class UIImplementation
+    location: package com.facebook.react.uimanager
+  D:\Programming\project\TeleVlatApp\expo-app\node_modules\react-native-reanimated\android\src\reactNativeVersionPatch\ReanimatedUIManager\latest\com\swmansion\reanimated\ReanimatedModule.java:13: error: cannot find symbol
+  import com.facebook.react.uimanager.UIManagerModuleListener;
+                                     ^
+    symbol:   class UIManagerModuleListener
+    location: package com.facebook.react.uimanager
+  D:\Programming\project\TeleVlatApp\expo-app\node_modules\react-native-reanimated\android\src\main\java\com\swmansion\reanimated\layoutReanimation\ReaLayoutAnimator.java:44: error: cannot find symbol
+        return super.shouldAnimateLayout(viewToAnimate);
+               ^
+    symbol:   variable super
+    location: class ReaLayoutAnimator
+  D:\Programming\project\TeleVlatApp\expo-app\node_modules\react-native-reanimated\android\src\main\java\com\swmansion\reanimated\layoutReanimation\ReaLayoutAnimator.java:58: error: cannot find symbol
+      super.reset();
+      ^
+    symbol:   variable super
+    location: class ReaLayoutAnimator
+  D:\Programming\project\TeleVlatApp\expo-app\node_modules\react-native-reanimated\android\src\main\java\com\swmansion\reanimated\layoutReanimation\ReaLayoutAnimator.java:85: error: cannot find symbol
+        super.applyLayoutUpdate(view, x, y, width, height);
+        ^
+    symbol:   variable super
+    location: class ReaLayoutAnimator
+  D:\Programming\project\TeleVlatApp\expo-app\node_modules\react-native-reanimated\android\src\main\java\com\swmansion\reanimated\layoutReanimation\ReaLayoutAnimator.java:95: error: cannot find symbol
+          super.applyLayoutUpdate(view, x, y, width, height);
+          ^
+    symbol:   variable super
+    location: class ReaLayoutAnimator
+  D:\Programming\project\TeleVlatApp\expo-app\node_modules\react-native-reanimated\android\src\main\java\com\swmansion\reanimated\layoutReanimation\ReaLayoutAnimator.java:122: error: cannot find symbol
+        super.deleteView(view, listener);
+        ^
+    symbol:   variable super
+    location: class ReaLayoutAnimator
+  D:\Programming\project\TeleVlatApp\expo-app\node_modules\react-native-reanimated\android\src\main\java\com\swmansion\reanimated\layoutReanimation\ReaLayoutAnimator.java:134: error: cannot find symbol
+        super.deleteView(view, listener);
+        ^
+    symbol:   variable super
+    location: class ReaLayoutAnimator
+  D:\Programming\project\TeleVlatApp\expo-app\node_modules\react-native-reanimated\android\src\main\java\com\swmansion\reanimated\layoutReanimation\ReaLayoutAnimator.java:152: error: cannot find symbol
+          super.deleteView(view, listener);
+          ^
+    symbol:   variable super
+    location: class ReaLayoutAnimator
+  D:\Programming\project\TeleVlatApp\expo-app\node_modules\react-native-reanimated\android\src\main\java\com\swmansion\reanimated\layoutReanimation\ReaLayoutAnimator.java:158: error: cannot find symbol
+          super.deleteView(view, listener);
+          ^
+    symbol:   variable super
+    location: class ReaLayoutAnimator
+  D:\Programming\project\TeleVlatApp\expo-app\node_modules\react-native-reanimated\android\src\main\java\com\swmansion\reanimated\layoutReanimation\ReanimatedUIImplementation.java:66: error: cannot find symbol
+      super.manageChildren(viewTag, moveFrom, moveTo, addChildTags, addAtIndices, removeFrom);
+      ^
+    symbol:   variable super
+    location: class ReanimatedUIImplementation
+  D:\Programming\project\TeleVlatApp\expo-app\node_modules\react-native-reanimated\android\src\main\java\com\swmansion\reanimated\ReanimatedPackage.java:72: error: cannot find symbol
+      Systrace.beginSection(Systrace.TRACE_TAG_REACT_JAVA_BRIDGE, "createUIManagerModule");
+                                    ^
+    symbol:   variable TRACE_TAG_REACT_JAVA_BRIDGE
+    location: class Systrace
+  D:\Programming\project\TeleVlatApp\expo-app\node_modules\react-native-reanimated\android\src\main\java\com\swmansion\reanimated\ReanimatedPackage.java:80: error: cannot find symbol
+        Systrace.endSection(Systrace.TRACE_TAG_REACT_JAVA_BRIDGE);
+                                    ^
+    symbol:   variable TRACE_TAG_REACT_JAVA_BRIDGE
+    location: class Systrace
+  D:\Programming\project\TeleVlatApp\expo-app\node_modules\react-native-reanimated\android\src\main\java\com\swmansion\reanimated\ReanimatedUIManagerFactory.java:28: error: cannot find symbol
+      UIImplementation uiImplementation =
+      ^
+    symbol:   class UIImplementation
+    location: class ReanimatedUIManagerFactory
+  Note: Recompile with -Xlint:unchecked for details.
+  Note: Some input files use or override a deprecated API.
+  D:\Programming\project\TeleVlatApp\expo-app\node_modules\react-native-reanimated\android\src\main\java\com\swmansion\reanimated\layoutReanimation\ReanimatedNativeHierarchyManager.java:142: error: method does not override or implement a method from a supertype
+    @Override
+    ^
+  D:\Programming\project\TeleVlatApp\expo-app\node_modules\react-native-reanimated\android\src\main\java\com\swmansion\reanimated\layoutReanimation\ReaLayoutAnimator.java:56: error: method does not override or implement a method from a supertype
+    @Override
+    ^
+  D:\Programming\project\TeleVlatApp\expo-app\node_modules\react-native-reanimated\android\src\reactNativeVersionPatch\ReanimatedUIManager\latest\com\swmansion\reanimated\ReanimatedModule.java:107: error: method does not override or implement a method from a supertype
+    @Override
+    ^
+  D:\Programming\project\TeleVlatApp\expo-app\node_modules\react-native-reanimated\android\src\main\java\com\swmansion\reanimated\layoutReanimation\ReaLayoutAnimator.java:19: error: cannot find symbol
+  class ReaLayoutAnimator extends LayoutAnimationController {
+                                  ^
+    symbol: class LayoutAnimationController
+  D:\Programming\project\TeleVlatApp\expo-app\node_modules\react-native-reanimated\android\src\main\java\com\swmansion\reanimated\layoutReanimation\ReanimatedUIImplementation.java:10: error: cannot find symbol
+  public class ReanimatedUIImplementation extends UIImplementation {
+                                                  ^
+    symbol: class UIImplementation
+  D:\Programming\project\TeleVlatApp\expo-app\node_modules\react-native-reanimated\android\src\reactNativeVersionPatch\ReanimatedUIManager\latest\com\swmansion\reanimated\ReanimatedModule.java:20: error: cannot find symbol
+      implements LifecycleEventListener, UIManagerModuleListener, UIManagerListener {
+                                         ^
+    symbol: class UIManagerModuleListener
+  Note: Some input files use unchecked or unsafe operations.
+  D:\Programming\project\TeleVlatApp\expo-app\node_modules\react-native-reanimated\android\src\main\java\com\swmansion\reanimated\NodesManager.java:163: error: cannot find symbol
+              ? ((UIManagerModule) mUIManager).getUIImplementation()
+                                              ^
+    symbol:   method getUIImplementation()
+    location: class UIManagerModule
+  D:\Programming\project\TeleVlatApp\expo-app\node_modules\react-native-reanimated\android\src\reactNativeVersionPatch\ReanimatedUIManager\latest\com\swmansion\reanimated\ReanimatedModule.java:83: error: cannot find symbol
+        uiManager.addUIManagerListener(this);
+                 ^
+    symbol:   method addUIManagerListener(ReanimatedModule)
+    location: variable uiManager of type UIManagerModule
+  D:\Programming\project\TeleVlatApp\expo-app\node_modules\react-native-reanimated\android\src\main\java\com\swmansion\reanimated\layoutReanimation\ReaLayoutAnimator.java:13: error: package com.facebook.react.uimanager.layoutanimation does not exist
+  import com.facebook.react.uimanager.layoutanimation.LayoutAnimationController;
+                                                     ^
+  D:\Programming\project\TeleVlatApp\expo-app\node_modules\react-native-reanimated\android\src\main\java\com\swmansion\reanimated\layoutReanimation\ReaLayoutAnimator.java:14: error: package com.facebook.react.uimanager.layoutanimation does not exist
+  import com.facebook.react.uimanager.layoutanimation.LayoutAnimationListener;
+                                                     ^
+  37 errors
+
+* Try:
+> Check your code and dependencies to fix the compilation error(s)
+> Run with --scan to get full insights from a Build Scan (powered by Develocity).
+
+Deprecated Gradle features were used in this build, making it incompatible with Gradle 10.
+
+You can use '--warning-mode all' to show the individual deprecation warnings and determine if they come from your own scripts or plugins.
+
+For more on this, please refer to https://docs.gradle.org/9.4.1/userguide/command_line_interface.html#sec:command_line_warnings in the Gradle documentation.
+
+BUILD FAILED in 24s
+260 actionable tasks: 71 executed, 157 from cache, 32 up-to-date
+Error: D:\Programming\project\TeleVlatApp\expo-app\android\gradlew.bat app:assembleDebug -x lint -x test --configure-on-demand --build-cache -PreactNativeDevServerPort=8082 -PreactNativeArchitectures=armeabi-v7a exited with non-zero code: 1
+Error: D:\Programming\project\TeleVlatApp\expo-app\android\gradlew.bat app:assembleDebug -x lint -x test --configure-on-demand --build-cache -PreactNativeDevServerPort=8082 -PreactNativeArchitectures=armeabi-v7a exited with non-zero code: 1
+    at ChildProcess.completionListener (D:\Programming\project\TeleVlatApp\expo-app\node_modules\@expo\spawn-async\build\spawnAsync.js:113:23)
+    at Object.onceWrapper (node:events:631:12)
+    at ChildProcess.emit (node:events:509:20)
+    at cp.emit (D:\Programming\project\TeleVlatApp\expo-app\node_modules\cross-spawn\lib\enoent.js:34:29)
+    at ChildProcess._handle.onexit (node:internal/child_process:294:12)
+    ...
+    at spawnAsync (D:\Programming\project\TeleVlatApp\expo-app\node_modules\@expo\spawn-async\build\spawnAsync.js:9:23)
+    at spawnGradleAsync (D:\Programming\project\TeleVlatApp\expo-app\node_modules\@expo\cli\build\src\start\platforms\android\gradle.js:115:48)
+    at assembleAsync (D:\Programming\project\TeleVlatApp\expo-app\node_modules\@expo\cli\build\src\start\platforms\android\gradle.js:88:18)
+    at runAndroidAsync (D:\Programming\project\TeleVlatApp\expo-app\node_modules\@expo\cli\build\src\run\android\runAndroidAsync.js:100:45)
+npm verbose cwd D:\Programming\project\TeleVlatApp\expo-app
+npm verbose os Windows_NT 10.0.26300
+npm verbose node v26.5.1
+npm verbose npm  v12.0.2
+npm verbose exit 1
+npm verbose code 1
+PS D:\Programming\project\TeleVlatApp\expo-app> 

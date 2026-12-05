@@ -1,0 +1,962 @@
+Task: Fully Improve Phone Folder Scanner, Per-Folder File Filtering, Background Uploads, Notifications, Pagination, Search and Sorting Across the Entire Application
+You are working on my existing mobile application, which includes a Phone Folder Scanner and a My Cloud Storage backup feature.
+I have attached a screenshot showing the current Phone Folder Scanner UI. Study it carefully and inspect the entire existing codebase before making changes.
+I want you to implement the following features properly across the application, not just modify the screenshot's UI. Fix the underlying scanning, filtering, file discovery, upload, background-task, notification, and data-loading logic.
+Important: Do not create a new application or replace the existing architecture unnecessarily. Work with the current project, preserve existing functionality, follow its coding conventions, and integrate these improvements into the existing implementation.
+1. Independent File-Type Selection for Every Folder
+Current problem
+Currently, file-type filters such as:
+Photos
+Videos
+Docs & PDFs
+Audio
+appear to work as global selections.
+I need independent file-type selection for every selected phone folder.
+Required implementation
+Each folder must maintain its own file-type selection.
+For example:
+Folder: Pictures
+Photos: ON
+Videos: OFF
+Docs & PDFs: OFF
+Audio: OFF
+Folder: WhatsApp
+Photos: OFF
+Videos: ON
+Docs & PDFs: ON
+Audio: OFF
+Folder: Downloads
+Photos: ON
+Videos: ON
+Docs & PDFs: ON
+Audio: ON
+When I select a folder, show its own file-type selection controls.
+The selected file types must apply only to that particular folder. Changing the selection in one folder must never unexpectedly modify another folder's selection.
+Requirements:
+Store file-type preferences separately for every folder.
+Persist the preferences when the application closes or restarts.
+Restore them when the user opens the scanner again.
+Support folders containing multiple file types.
+Provide a clear visual indication of which types are enabled for each folder.
+Allow users to select or deselect all file types within an individual folder.
+If a global default selection already exists, it can be used as an initial preference for newly added folders, but subsequent changes must remain independent.
+Do not use one shared Boolean selection state for all folders.
+2. Fix Incorrect File Discovery and Matching
+Critical existing bug
+Suppose I select the Pictures folder, which contains 11 image files.
+I enable Photos only.
+The application currently displays something like:
+0 matching · 11 total files
+This is incorrect. The application must identify and count the actual image files.
+Investigate and fix the root cause of this problem.
+Required file detection
+Implement reliable file discovery and classification using the actual filesystem information available to the app.
+Support these categories:
+Category	File types
+Photos	JPG, JPEG, PNG, GIF, WEBP, BMP, HEIC, HEIF, TIFF, SVG where supported
+Videos	MP4, MKV, AVI, MOV, WEBM, 3GP, M4V
+Documents	TXT, DOC, DOCX, RTF, ODT, XLS, XLSX, CSV, PPT, PPTX
+PDFs	PDF
+Audio	MP3, WAV, AAC, M4A, FLAC, OGG, OPUS, WMA
+Other	Files that do not belong to the supported categories
+Use MIME types where reliable, with extension-based fallback detection.
+Handle:
+Uppercase and lowercase extensions.
+Files without extensions where MIME information is available.
+Android content URIs and Storage Access Framework URIs, if applicable.
+Duplicate files.
+Hidden files according to a clearly defined existing application policy.
+Missing permissions and inaccessible files.
+Empty folders.
+Nested directories.
+Files that disappear during scanning.
+Important matching logic
+If Photos is selected, the scanner must find image files even if:
+The folder contains other types of files.
+Videos, documents, and audio are disabled.
+The folder contains nested subfolders.
+The image extensions use uppercase letters.
+The filter should determine which files are eligible for backup, not prevent the scanner from discovering files in the first place.
+Maintain separate counts:
+Total files discovered.
+Matching files.
+Files already backed up or skipped.
+Files waiting to upload.
+Successfully uploaded files.
+Failed files.
+Example:
+Pictures:
+8 matching · 11 total files
+8 photos selected for backup
+Do not display zero matching files when matching files actually exist.
+3. Recursive Folder Scanning
+Implement complete recursive folder scanning.
+For example:
+Pictures/
+image1.jpg
+image2.png
+Vacation/
+image3.jpg
+image4.webp
+Screenshots/
+screenshot1.png
+The scanner must discover files inside every accessible subfolder.
+Requirements:
+Scan all nested folders recursively.
+Do not stop at the first directory level.
+Apply the selected folder's file-type rules to files discovered in its nested directories.
+Avoid scanning the same file repeatedly.
+Handle inaccessible subfolders without crashing the entire scan.
+Maintain accurate folder-specific and overall totals.
+Do not accidentally treat nested folders as duplicate backup selections.
+Show meaningful scanning progress.
+For example:
+Scanning Pictures...
+Scanning Pictures/Vacation...
+Scanning Pictures/Screenshots...
+Scanning WhatsApp/Media/WhatsApp Images...
+The scanning process must continue through all selected folders and their subfolders.
+4. Proper Background Scanning and Upload Notifications
+This is one of the most important requirements.
+Current problem
+When the user starts scanning or uploading and clears the notification from the notification panel, the actual upload operation gets stopped.
+Fix this completely.
+Required behavior
+The scanning and upload operations must be handled by a proper background-task architecture suitable for the existing application platform.
+For Android, investigate whether a foreground service, WorkManager, or a combination of these is appropriate for the operation's duration and requirements.
+Do not rely on an Activity, screen lifecycle, or in-memory UI state to keep uploads running.
+Notification requirements
+When scanning or uploading starts, display a persistent, informative notification.
+Example:
+Phone Folder Backup
+Scanning phone folders...
+Current folder: Pictures
+Folders scanned: 2/8
+Files discovered: 125
+Files matched: 78
+The notification should update as scanning progresses.
+During uploads, show:
+Cloud Backup Running
+Uploading: image_001.jpg
+Folder: Pictures/Vacation
+Progress: 15/78 files
+Uploaded: 14
+Failed: 1
+Remaining: 63
+Provide:
+Proper notification title.
+Current operation status.
+Current folder name.
+Current file name where applicable.
+Overall progress.
+Uploaded file count.
+Failed file count.
+Remaining file count.
+Appropriate notification progress indicator.
+Tap-to-open behavior that takes the user to the relevant backup screen.
+Critical notification dismissal behavior
+Implement these behaviors exactly:
+If the user swipes away the notification, the scanning or upload operation must continue.
+If the user taps Clear All in the notification panel, the operation must continue.
+Removing the notification must not cancel the background worker or destroy the upload queue.
+If the application UI is closed, minimized, or removed from recent apps, the operation must continue whenever supported by the platform and system restrictions.
+Only an explicit Cancel/Stop action in the notification or the Cancel button inside the application should cancel the operation.
+An explicit cancellation must stop further processing, release resources safely, and update the task state.
+The operation must never be cancelled just because its notification was dismissed.
+If supported, keep the task recoverable after process recreation or application restart.
+Make the distinction between notification dismissal and actual task cancellation explicit in the implementation.
+Do not implement notification dismissal using the same callback as upload cancellation.
+Also handle notification permission requirements and foreground-service restrictions for the application's target Android version.
+5. Improve the Scanner UI and Live Progress
+In the current screenshot, the bottom of the scanner displays:
+Scanning phone folders...
+This is too generic.
+Replace it with meaningful live scanning information.
+Examples:
+Scanning Pictures
+Scanning subfolder 3 of 8
+Files discovered: 124
+Matching files: 85
+Or:
+Scanning WhatsApp
+Currently scanning: WhatsApp Images
+Files discovered: 250
+Matching photos: 180
+Requirements:
+Show the current folder name.
+Show the current subfolder being scanned.
+Show the number of folders scanned and total folders where known.
+Show discovered and matching file counts.
+Show a progress indicator.
+Update the UI as progress events arrive.
+Display separate scanning and uploading states.
+Display completion, failure, and cancellation states.
+Avoid freezing the UI while scanning large folders.
+If multiple folders are selected, make it clear which folder is being processed.
+When scanning is complete, show a proper summary before backup starts if that matches the existing workflow.
+6. Lazy Loading and Infinite Scroll Throughout the Application
+Current problem
+The application loads too much data at once.
+This can cause:
+Slow initial loading.
+High memory usage.
+UI lag.
+Long loading times for folders containing thousands of files.
+Required implementation
+Introduce proper pagination and lazy loading throughout the application wherever large collections are displayed.
+Apply this to:
+Phone folders.
+Folder contents.
+Cloud Storage files.
+Images.
+Videos.
+Documents.
+PDFs.
+Audio files.
+Backup history.
+Any other large file listing.
+Expected behavior
+Initially load only a limited number of records, such as 20 or 30.
+When the user approaches the bottom of the list:
+Automatically request the next page.
+Append the new records to the existing list.
+Display a small loading indicator.
+Prevent duplicate requests.
+Prevent duplicate records.
+Stop requesting pages when there is no more data.
+Use cursor-based or page-based pagination according to the existing backend architecture.
+Important:
+Do not load the complete file list into memory just to implement pagination.
+Use database/backend pagination when available.
+For local filesystem scanning, separate the scanning/indexing process from displaying the results.
+Reuse existing cached data where appropriate.
+Preserve scroll position when loading more data.
+Avoid reloading previously loaded pages unnecessarily.
+Handle search, sorting, and filtering without breaking pagination.
+Reset pagination correctly when the search query or sort order changes.
+Use a proper scalable approach for folders containing thousands or millions of records, depending on the application's storage architecture.
+7. File-Type Sorting and Filtering in Every Folder
+Add proper sorting and filtering controls to folder contents and cloud storage listings.
+Users should be able to view files by category.
+Provide filters such as:
+All Files
+Photos
+Videos
+PDFs
+Documents
+Audio
+Other
+When selecting Photos, display only photo files.
+When selecting PDFs, display only PDF files.
+When selecting Documents, display supported non-PDF document formats.
+These filters must work correctly across nested folders and cloud storage collections.
+Provide sorting options such as:
+Name: A–Z.
+Name: Z–A.
+Newest First.
+Oldest First.
+Largest First.
+Smallest First.
+File Type.
+Requirements:
+Make the active filter visually clear.
+Allow users to reset filters.
+Combine sorting and filtering correctly.
+Preserve selections when navigating within a folder.
+Ensure total result counts are accurate.
+Do not load every record just to sort or filter it if the backend or local database can do that efficiently.
+8. Add Proper Search Functionality
+Implement search across folder and file listings.
+Users should be able to search for:
+File names.
+Folder names.
+File extensions.
+Relevant file categories, where supported.
+Examples:
+vacation
+IMG_2026
+invoice.pdf
+pdf
+WhatsApp Images
+Requirements:
+Add a search input in appropriate folder and file listing screens.
+Support case-insensitive searching.
+Use a reasonable debounce interval.
+Search within the currently selected folder when appropriate.
+Support recursive search when the current screen is designed to search nested directories.
+Provide an empty-results state.
+Provide a clear-search action.
+Combine search with the selected file-type filter and sorting.
+Reset pagination when a new search begins.
+Avoid unnecessary full-list reloads.
+Search must work efficiently on large datasets.
+9. Better Folder Selection and Backup Summary
+Improve the folder selection interface.
+For each folder card, show useful information:
+Folder name.
+Folder selection checkbox.
+Number of total files.
+Number of matching files.
+Selected file-type categories.
+Scanning status.
+Upload status.
+Remove-folder action.
+Example:
+Pictures
+Total files: 120
+Matching files: 85
+Selected types: Photos
+Status: Ready
+WhatsApp
+Total files: 350
+Matching files: 210
+Selected types: Photos, Videos
+Status: Scanning
+The bottom backup button should dynamically display the actual number of matching files.
+For example:
+Back Up 2 Folders (295 Files)
+Do not show zero files when matching files exist.
+If a folder has no files matching its selected types, explain which folder has no matching files rather than showing an ambiguous global error.
+10. Backup Queue, Reliability and Error Handling
+Make the complete backup process reliable.
+Requirements:
+Create a persistent upload queue.
+Process files without depending on an open screen.
+Track each file's upload state.
+Avoid uploading the same file repeatedly.
+Support retrying failed uploads.
+Handle network disconnections.
+Resume pending work when connectivity returns, where supported.
+Handle temporary server errors.
+Handle expired authentication.
+Handle insufficient storage.
+Handle file access permission changes.
+Handle deleted or moved source files.
+Avoid marking a file as successfully uploaded before the server confirms success.
+Preserve upload progress and task state.
+Do not lose the queue when the app is closed.
+Ensure cancellation is handled safely without corrupting completed uploads.
+If an upload fails, show a meaningful error and provide a retry option.
+Do not silently skip failed files.
+Ensure the existing cloud-storage folder hierarchy and naming conventions remain intact.
+11. Apply Improvements Consistently Across the Entire Application
+Do not limit these changes to the Phone Folder Scanner screen.
+Inspect all related screens, components, services, database models, API endpoints, and state-management logic.
+Ensure the same reliable file categorization, search, sorting, pagination, and upload status logic is reused wherever applicable.
+Avoid implementing separate, inconsistent versions of the same functionality in different screens.
+Create reusable services or modules for:
+File classification.
+Recursive file scanning.
+Folder-specific filter preferences.
+File indexing.
+Search and sorting.
+Pagination.
+Background task management.
+Upload queue management.
+Notification progress updates.
+Upload retry and recovery.
+Use the application's existing architecture and introduce abstractions only where they genuinely improve maintainability.
+12. UI/UX Expectations
+Follow the existing application's design system.
+Do not redesign unrelated parts of the application.
+Improve the scanner so it feels polished and easy to use.
+Pay attention to:
+Individual folder filter controls.
+Proper spacing and alignment.
+Clear selected/unselected states.
+Readable folder counts.
+Loading indicators.
+Scanning progress.
+Upload progress.
+Empty states.
+Error states.
+Completed states.
+Cancellation feedback.
+Responsive layouts.
+Accessibility and touch targets.
+Keep the current navigation and existing application features working.
+13. Important Technical Requirements
+Before implementation:
+Inspect the complete repository.
+Identify the mobile framework and target platform/version.
+Locate the existing folder scanner implementation.
+Find the current file-type selection state and filtering logic.
+Identify why matching images are incorrectly reported as zero.
+Inspect how files and nested folders are enumerated.
+Inspect the current notification and background-upload architecture.
+Locate the file-listing APIs, database queries, and pagination logic.
+Identify all screens affected by these changes.
+Then implement the improvements using the existing architecture.
+Additional requirements:
+Do not use fake or hardcoded scanning progress.
+Do not use mock file counts.
+Do not hardcode folder contents.
+Do not create UI controls that do nothing.
+Do not implement fake pagination that merely hides an already loaded complete list.
+Do not use an in-memory-only upload queue.
+Do not cancel uploads when the notification is dismissed.
+Do not break existing authentication, cloud synchronization, or folder hierarchy.
+Avoid unnecessary dependencies.
+Preserve existing data and backward compatibility.
+Add database migrations if the schema needs changes.
+Use proper error handling and logging.
+Keep the UI responsive during large scans and uploads.
+Follow platform restrictions rather than promising uninterrupted background execution where the OS does not permit it.
+14. Required Testing and Acceptance Criteria
+Do not consider this task complete until the following scenarios have been tested.
+Test A: Independent file filters
+Create three folders with different file types enabled.
+Verify that changing Photos in one folder does not change Photos in the other folders.
+Test B: Image discovery bug
+Select a folder containing:
+5 JPG images.
+5 PNG images.
+3 videos.
+2 PDFs.
+Enable Photos only.
+Expected:
+Total files: 15.
+Matching files: 10.
+Backup queue contains only the 10 images.
+Test C: Mixed file types
+Enable Photos and Videos in the same folder.
+Expected: Both categories are included without including documents or audio.
+Test D: Recursive scanning
+Create a folder containing several nested folders and files.
+Verify that all accessible nested folders are scanned and all matching files are discovered exactly once.
+Test E: Background upload
+Start a large backup.
+Close the application UI.
+Verify that the operation continues according to Android background execution rules and that notification progress remains accurate.
+Test F: Notification dismissal
+Start an upload.
+Swipe the notification away.
+Expected: Upload continues.
+Clear all notifications.
+Expected: Upload continues.
+Use the explicit Cancel/Stop notification action.
+Expected: The operation is cancelled safely.
+Use the in-app Cancel action.
+Expected: The operation is cancelled safely.
+Test G: Live scanning progress
+Start scanning multiple folders with nested directories.
+Verify that the bottom scanner status and notification show the current folder, current subfolder, and accurate scanning progress.
+Test H: Pagination
+Open a folder containing thousands of files.
+Verify that only the initial page loads.
+Scroll down.
+Verify that the next page loads automatically without duplicate records or UI freezing.
+Test I: Search and sorting
+Search for a filename and extension.
+Apply a file-type filter.
+Sort by newest and largest.
+Verify that results remain accurate and pagination works correctly.
+Test J: Recovery and failures
+Test network disconnection, failed uploads, retries, application process recreation, and permission changes.
+Verify that successful uploads are not duplicated and incomplete work is handled safely.
+15. Final Delivery Requirements
+Implement the changes directly in the existing project.
+After implementation:
+Run the available tests.
+Run the build.
+Resolve compilation errors and regressions caused by your changes.
+Test the scanner and file classification logic.
+Test the background task and notification lifecycle.
+Test pagination, search, sorting, and individual folder preferences.
+Inspect the final UI and fix any obvious layout problems.
+At the end, provide a clear implementation report containing:
+Root cause of the incorrect file matching bug.
+Files and modules changed.
+How folder-specific filters are stored.
+How recursive scanning works.
+How background uploads continue after notification dismissal.
+How explicit cancellation works.
+How scanning and upload notifications are updated.
+How pagination is implemented.
+How search and sorting work.
+Tests performed and their results.
+Any remaining platform limitations or unresolved issues.
+Final instruction: Do not just explain how these features could be implemented. Actually inspect the repository, make the necessary code changes, integrate them into the existing application, and verify the implementation. Prioritize correct functionality, data integrity, background reliability, and scalability over superficial UI changes.
+image.png
+image.png
+Gemini 4 Hydrogen
+Ran for 3s
+Task: Fully Improve Phone Folder Scanner, Per-Folder File Filtering, Background Uploads, Notifications, Pagination, Search and Sorting Across the Entire Application
+You are working on my existing mobile application, which includes a Phone Folder Scanner and a My Cloud Storage backup feature.
+I have attached a screenshot showing the current Phone Folder Scanner UI. Study it carefully and inspect the entire existing codebase before making changes.
+I want you to implement the following features properly across the application, not just modify the screenshot's UI. Fix the underlying scanning, filtering, file discovery, upload, background-task, notification, and data-loading logic.
+Important: Do not create a new application or replace the existing architecture unnecessarily. Work with the current project, preserve existing functionality, follow its coding conventions, and integrate these improvements into the existing implementation.
+1. Independent File-Type Selection for Every Folder
+Current problem
+Currently, file-type filters such as:
+Photos
+Videos
+Docs & PDFs
+Audio
+appear to work as global selections.
+I need independent file-type selection for every selected phone folder.
+Required implementation
+Each folder must maintain its own file-type selection.
+For example:
+Folder: Pictures
+Photos: ON
+Videos: OFF
+Docs & PDFs: OFF
+Audio: OFF
+Folder: WhatsApp
+Photos: OFF
+Videos: ON
+Docs & PDFs: ON
+Audio: OFF
+Folder: Downloads
+Photos: ON
+Videos: ON
+Docs & PDFs: ON
+Audio: ON
+When I select a folder, show its own file-type selection controls.
+The selected file types must apply only to that particular folder. Changing the selection in one folder must never unexpectedly modify another folder's selection.
+Requirements:
+Store file-type preferences separately for every folder.
+Persist the preferences when the application closes or restarts.
+Restore them when the user opens the scanner again.
+Support folders containing multiple file types.
+Provide a clear visual indication of which types are enabled for each folder.
+Allow users to select or deselect all file types within an individual folder.
+If a global default selection already exists, it can be used as an initial preference for newly added folders, but subsequent changes must remain independent.
+Do not use one shared Boolean selection state for all folders.
+2. Fix Incorrect File Discovery and Matching
+Critical existing bug
+Suppose I select the Pictures folder, which contains 11 image files.
+I enable Photos only.
+The application currently displays something like:
+0 matching · 11 total files
+This is incorrect. The application must identify and count the actual image files.
+Investigate and fix the root cause of this problem.
+Required file detection
+Implement reliable file discovery and classification using the actual filesystem information available to the app.
+Support these categories:
+Category	File types
+Photos	JPG, JPEG, PNG, GIF, WEBP, BMP, HEIC, HEIF, TIFF, SVG where supported
+Videos	MP4, MKV, AVI, MOV, WEBM, 3GP, M4V
+Documents	TXT, DOC, DOCX, RTF, ODT, XLS, XLSX, CSV, PPT, PPTX
+PDFs	PDF
+Audio	MP3, WAV, AAC, M4A, FLAC, OGG, OPUS, WMA
+Other	Files that do not belong to the supported categories
+Use MIME types where reliable, with extension-based fallback detection.
+Handle:
+Uppercase and lowercase extensions.
+Files without extensions where MIME information is available.
+Android content URIs and Storage Access Framework URIs, if applicable.
+Duplicate files.
+Hidden files according to a clearly defined existing application policy.
+Missing permissions and inaccessible files.
+Empty folders.
+Nested directories.
+Files that disappear during scanning.
+Important matching logic
+If Photos is selected, the scanner must find image files even if:
+The folder contains other types of files.
+Videos, documents, and audio are disabled.
+The folder contains nested subfolders.
+The image extensions use uppercase letters.
+The filter should determine which files are eligible for backup, not prevent the scanner from discovering files in the first place.
+Maintain separate counts:
+Total files discovered.
+Matching files.
+Files already backed up or skipped.
+Files waiting to upload.
+Successfully uploaded files.
+Failed files.
+Example:
+Pictures:
+8 matching · 11 total files
+8 photos selected for backup
+Do not display zero matching files when matching files actually exist.
+3. Recursive Folder Scanning
+Implement complete recursive folder scanning.
+For example:
+Pictures/
+image1.jpg
+image2.png
+Vacation/
+image3.jpg
+image4.webp
+Screenshots/
+screenshot1.png
+The scanner must discover files inside every accessible subfolder.
+Requirements:
+Scan all nested folders recursively.
+Do not stop at the first directory level.
+Apply the selected folder's file-type rules to files discovered in its nested directories.
+Avoid scanning the same file repeatedly.
+Handle inaccessible subfolders without crashing the entire scan.
+Maintain accurate folder-specific and overall totals.
+Do not accidentally treat nested folders as duplicate backup selections.
+Show meaningful scanning progress.
+For example:
+Scanning Pictures...
+Scanning Pictures/Vacation...
+Scanning Pictures/Screenshots...
+Scanning WhatsApp/Media/WhatsApp Images...
+The scanning process must continue through all selected folders and their subfolders.
+4. Proper Background Scanning and Upload Notifications
+This is one of the most important requirements.
+Current problem
+When the user starts scanning or uploading and clears the notification from the notification panel, the actual upload operation gets stopped.
+Fix this completely.
+Required behavior
+The scanning and upload operations must be handled by a proper background-task architecture suitable for the existing application platform.
+For Android, investigate whether a foreground service, WorkManager, or a combination of these is appropriate for the operation's duration and requirements.
+Do not rely on an Activity, screen lifecycle, or in-memory UI state to keep uploads running.
+Notification requirements
+When scanning or uploading starts, display a persistent, informative notification.
+Example:
+Phone Folder Backup
+Scanning phone folders...
+Current folder: Pictures
+Folders scanned: 2/8
+Files discovered: 125
+Files matched: 78
+The notification should update as scanning progresses.
+During uploads, show:
+Cloud Backup Running
+Uploading: image_001.jpg
+Folder: Pictures/Vacation
+Progress: 15/78 files
+Uploaded: 14
+Failed: 1
+Remaining: 63
+Provide:
+Proper notification title.
+Current operation status.
+Current folder name.
+Current file name where applicable.
+Overall progress.
+Uploaded file count.
+Failed file count.
+Remaining file count.
+Appropriate notification progress indicator.
+Tap-to-open behavior that takes the user to the relevant backup screen.
+Critical notification dismissal behavior
+Implement these behaviors exactly:
+If the user swipes away the notification, the scanning or upload operation must continue.
+If the user taps Clear All in the notification panel, the operation must continue.
+Removing the notification must not cancel the background worker or destroy the upload queue.
+If the application UI is closed, minimized, or removed from recent apps, the operation must continue whenever supported by the platform and system restrictions.
+Only an explicit Cancel/Stop action in the notification or the Cancel button inside the application should cancel the operation.
+An explicit cancellation must stop further processing, release resources safely, and update the task state.
+The operation must never be cancelled just because its notification was dismissed.
+If supported, keep the task recoverable after process recreation or application restart.
+Make the distinction between notification dismissal and actual task cancellation explicit in the implementation.
+Do not implement notification dismissal using the same callback as upload cancellation.
+Also handle notification permission requirements and foreground-service restrictions for the application's target Android version.
+5. Improve the Scanner UI and Live Progress
+In the current screenshot, the bottom of the scanner displays:
+Scanning phone folders...
+This is too generic.
+Replace it with meaningful live scanning information.
+Examples:
+Scanning Pictures
+Scanning subfolder 3 of 8
+Files discovered: 124
+Matching files: 85
+Or:
+Scanning WhatsApp
+Currently scanning: WhatsApp Images
+Files discovered: 250
+Matching photos: 180
+Requirements:
+Show the current folder name.
+Show the current subfolder being scanned.
+Show the number of folders scanned and total folders where known.
+Show discovered and matching file counts.
+Show a progress indicator.
+Update the UI as progress events arrive.
+Display separate scanning and uploading states.
+Display completion, failure, and cancellation states.
+Avoid freezing the UI while scanning large folders.
+If multiple folders are selected, make it clear which folder is being processed.
+When scanning is complete, show a proper summary before backup starts if that matches the existing workflow.
+6. Lazy Loading and Infinite Scroll Throughout the Application
+Current problem
+The application loads too much data at once.
+This can cause:
+Slow initial loading.
+High memory usage.
+UI lag.
+Long loading times for folders containing thousands of files.
+Required implementation
+Introduce proper pagination and lazy loading throughout the application wherever large collections are displayed.
+Apply this to:
+Phone folders.
+Folder contents.
+Cloud Storage files.
+Images.
+Videos.
+Documents.
+PDFs.
+Audio files.
+Backup history.
+Any other large file listing.
+Expected behavior
+Initially load only a limited number of records, such as 20 or 30.
+When the user approaches the bottom of the list:
+Automatically request the next page.
+Append the new records to the existing list.
+Display a small loading indicator.
+Prevent duplicate requests.
+Prevent duplicate records.
+Stop requesting pages when there is no more data.
+Use cursor-based or page-based pagination according to the existing backend architecture.
+Important:
+Do not load the complete file list into memory just to implement pagination.
+Use database/backend pagination when available.
+For local filesystem scanning, separate the scanning/indexing process from displaying the results.
+Reuse existing cached data where appropriate.
+Preserve scroll position when loading more data.
+Avoid reloading previously loaded pages unnecessarily.
+Handle search, sorting, and filtering without breaking pagination.
+Reset pagination correctly when the search query or sort order changes.
+Use a proper scalable approach for folders containing thousands or millions of records, depending on the application's storage architecture.
+7. File-Type Sorting and Filtering in Every Folder
+Add proper sorting and filtering controls to folder contents and cloud storage listings.
+Users should be able to view files by category.
+Provide filters such as:
+All Files
+Photos
+Videos
+PDFs
+Documents
+Audio
+Other
+When selecting Photos, display only photo files.
+When selecting PDFs, display only PDF files.
+When selecting Documents, display supported non-PDF document formats.
+These filters must work correctly across nested folders and cloud storage collections.
+Provide sorting options such as:
+Name: A–Z.
+Name: Z–A.
+Newest First.
+Oldest First.
+Largest First.
+Smallest First.
+File Type.
+Requirements:
+Make the active filter visually clear.
+Allow users to reset filters.
+Combine sorting and filtering correctly.
+Preserve selections when navigating within a folder.
+Ensure total result counts are accurate.
+Do not load every record just to sort or filter it if the backend or local database can do that efficiently.
+8. Add Proper Search Functionality
+Implement search across folder and file listings.
+Users should be able to search for:
+File names.
+Folder names.
+File extensions.
+Relevant file categories, where supported.
+Examples:
+vacation
+IMG_2026
+invoice.pdf
+pdf
+WhatsApp Images
+Requirements:
+Add a search input in appropriate folder and file listing screens.
+Support case-insensitive searching.
+Use a reasonable debounce interval.
+Search within the currently selected folder when appropriate.
+Support recursive search when the current screen is designed to search nested directories.
+Provide an empty-results state.
+Provide a clear-search action.
+Combine search with the selected file-type filter and sorting.
+Reset pagination when a new search begins.
+Avoid unnecessary full-list reloads.
+Search must work efficiently on large datasets.
+9. Better Folder Selection and Backup Summary
+Improve the folder selection interface.
+For each folder card, show useful information:
+Folder name.
+Folder selection checkbox.
+Number of total files.
+Number of matching files.
+Selected file-type categories.
+Scanning status.
+Upload status.
+Remove-folder action.
+Example:
+Pictures
+Total files: 120
+Matching files: 85
+Selected types: Photos
+Status: Ready
+WhatsApp
+Total files: 350
+Matching files: 210
+Selected types: Photos, Videos
+Status: Scanning
+The bottom backup button should dynamically display the actual number of matching files.
+For example:
+Back Up 2 Folders (295 Files)
+Do not show zero files when matching files exist.
+If a folder has no files matching its selected types, explain which folder has no matching files rather than showing an ambiguous global error.
+10. Backup Queue, Reliability and Error Handling
+Make the complete backup process reliable.
+Requirements:
+Create a persistent upload queue.
+Process files without depending on an open screen.
+Track each file's upload state.
+Avoid uploading the same file repeatedly.
+Support retrying failed uploads.
+Handle network disconnections.
+Resume pending work when connectivity returns, where supported.
+Handle temporary server errors.
+Handle expired authentication.
+Handle insufficient storage.
+Handle file access permission changes.
+Handle deleted or moved source files.
+Avoid marking a file as successfully uploaded before the server confirms success.
+Preserve upload progress and task state.
+Do not lose the queue when the app is closed.
+Ensure cancellation is handled safely without corrupting completed uploads.
+If an upload fails, show a meaningful error and provide a retry option.
+Do not silently skip failed files.
+Ensure the existing cloud-storage folder hierarchy and naming conventions remain intact.
+11. Apply Improvements Consistently Across the Entire Application
+Do not limit these changes to the Phone Folder Scanner screen.
+Inspect all related screens, components, services, database models, API endpoints, and state-management logic.
+Ensure the same reliable file categorization, search, sorting, pagination, and upload status logic is reused wherever applicable.
+Avoid implementing separate, inconsistent versions of the same functionality in different screens.
+Create reusable services or modules for:
+File classification.
+Recursive file scanning.
+Folder-specific filter preferences.
+File indexing.
+Search and sorting.
+Pagination.
+Background task management.
+Upload queue management.
+Notification progress updates.
+Upload retry and recovery.
+Use the application's existing architecture and introduce abstractions only where they genuinely improve maintainability.
+12. UI/UX Expectations
+Follow the existing application's design system.
+Do not redesign unrelated parts of the application.
+Improve the scanner so it feels polished and easy to use.
+Pay attention to:
+Individual folder filter controls.
+Proper spacing and alignment.
+Clear selected/unselected states.
+Readable folder counts.
+Loading indicators.
+Scanning progress.
+Upload progress.
+Empty states.
+Error states.
+Completed states.
+Cancellation feedback.
+Responsive layouts.
+Accessibility and touch targets.
+Keep the current navigation and existing application features working.
+13. Important Technical Requirements
+Before implementation:
+Inspect the complete repository.
+Identify the mobile framework and target platform/version.
+Locate the existing folder scanner implementation.
+Find the current file-type selection state and filtering logic.
+Identify why matching images are incorrectly reported as zero.
+Inspect how files and nested folders are enumerated.
+Inspect the current notification and background-upload architecture.
+Locate the file-listing APIs, database queries, and pagination logic.
+Identify all screens affected by these changes.
+Then implement the improvements using the existing architecture.
+Additional requirements:
+Do not use fake or hardcoded scanning progress.
+Do not use mock file counts.
+Do not hardcode folder contents.
+Do not create UI controls that do nothing.
+Do not implement fake pagination that merely hides an already loaded complete list.
+Do not use an in-memory-only upload queue.
+Do not cancel uploads when the notification is dismissed.
+Do not break existing authentication, cloud synchronization, or folder hierarchy.
+Avoid unnecessary dependencies.
+Preserve existing data and backward compatibility.
+Add database migrations if the schema needs changes.
+Use proper error handling and logging.
+Keep the UI responsive during large scans and uploads.
+Follow platform restrictions rather than promising uninterrupted background execution where the OS does not permit it.
+14. Required Testing and Acceptance Criteria
+Do not consider this task complete until the following scenarios have been tested.
+Test A: Independent file filters
+Create three folders with different file types enabled.
+Verify that changing Photos in one folder does not change Photos in the other folders.
+Test B: Image discovery bug
+Select a folder containing:
+5 JPG images.
+5 PNG images.
+3 videos.
+2 PDFs.
+Enable Photos only.
+Expected:
+Total files: 15.
+Matching files: 10.
+Backup queue contains only the 10 images.
+Test C: Mixed file types
+Enable Photos and Videos in the same folder.
+Expected: Both categories are included without including documents or audio.
+Test D: Recursive scanning
+Create a folder containing several nested folders and files.
+Verify that all accessible nested folders are scanned and all matching files are discovered exactly once.
+Test E: Background upload
+Start a large backup.
+Close the application UI.
+Verify that the operation continues according to Android background execution rules and that notification progress remains accurate.
+Test F: Notification dismissal
+Start an upload.
+Swipe the notification away.
+Expected: Upload continues.
+Clear all notifications.
+Expected: Upload continues.
+Use the explicit Cancel/Stop notification action.
+Expected: The operation is cancelled safely.
+Use the in-app Cancel action.
+Expected: The operation is cancelled safely.
+Test G: Live scanning progress
+Start scanning multiple folders with nested directories.
+Verify that the bottom scanner status and notification show the current folder, current subfolder, and accurate scanning progress.
+Test H: Pagination
+Open a folder containing thousands of files.
+Verify that only the initial page loads.
+Scroll down.
+Verify that the next page loads automatically without duplicate records or UI freezing.
+Test I: Search and sorting
+Search for a filename and extension.
+Apply a file-type filter.
+Sort by newest and largest.
+Verify that results remain accurate and pagination works correctly.
+Test J: Recovery and failures
+Test network disconnection, failed uploads, retries, application process recreation, and permission changes.
+Verify that successful uploads are not duplicated and incomplete work is handled safely.
+15. Final Delivery Requirements
+Implement the changes directly in the existing project.
+After implementation:
+Run the available tests.
+Run the build.
+Resolve compilation errors and regressions caused by your changes.
+Test the scanner and file classification logic.
+Test the background task and notification lifecycle.
+Test pagination, search, sorting, and individual folder preferences.
+Inspect the final UI and fix any obvious layout problems.
+At the end, provide a clear implementation report containing:
+Root cause of the incorrect file matching bug.
+Files and modules changed.
+How folder-specific filters are stored.
+How recursive scanning works.
+How background uploads continue after notification dismissal.
+How explicit cancellation works.
+How scanning and upload notifications are updated.
+How pagination is implemented.
+How search and sorting work.
+Tests performed and their results.
+Any remaining platform limitations or unresolved issues.
+Final instruction: Do not just explain how these features could be implemented. Actually inspect the repository, make the necessary code changes, integrate them into the existing application, and verify the implementation. Prioritize correct functionality, data integrity, background reliability, and scalability over superficial UI changes.
