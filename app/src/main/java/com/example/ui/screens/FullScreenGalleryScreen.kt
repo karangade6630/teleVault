@@ -121,12 +121,22 @@ fun FullScreenGalleryScreen(
     onSoftDelete: (String, () -> Unit) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val images = remember(state.files, folderId, fromSearch, state.searchQuery, state.searchCategory) {
+    val images = remember(
+        state.files,
+        state.pagedFiles.items,
+        state.pagedFolderFiles.items,
+        state.pagedSearch.items,
+        folderId,
+        fromSearch,
+        state.searchQuery,
+        state.searchCategory
+    ) {
+        val allFiles = (state.files + state.pagedFiles.items + state.pagedFolderFiles.items + state.pagedSearch.items).distinctBy { it.id }
         val base = when {
-            folderId != null -> state.files.filter { it.folderId == folderId }
+            folderId != null && folderId != "root" -> allFiles.filter { it.folderId == folderId }
             fromSearch -> {
                 val q = state.searchQuery.trim().lowercase(Locale.US)
-                state.files.filter { file ->
+                allFiles.filter { file ->
                     val matchesQuery = q.isEmpty() ||
                         file.fileName.lowercase(Locale.US).contains(q) ||
                         file.mimeType.lowercase(Locale.US).contains(q)
@@ -135,7 +145,7 @@ fun FullScreenGalleryScreen(
                     matchesQuery && matchesCat
                 }
             }
-            else -> state.files
+            else -> allFiles
         }
         base.filter { VaultFormatters.classifyMimeType(it.mimeType, it.fileName) == MediaCategory.IMAGE }
     }
