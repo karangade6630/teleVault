@@ -5,6 +5,8 @@ import kotlinx.serialization.Serializable
 import java.io.File
 import java.io.FileInputStream
 import java.security.MessageDigest
+import java.text.SimpleDateFormat
+import java.util.Date
 import java.util.Locale
 import kotlin.math.floor
 import kotlin.math.log10
@@ -396,6 +398,11 @@ object VaultFormatters {
         val minutes = totalSeconds / 60
         val seconds = totalSeconds % 60
         return String.format(Locale.US, "%d:%02d", minutes, seconds)
+    }
+
+    fun formatShortDate(timestampMs: Long): String {
+        if (timestampMs <= 0L) return "Unknown date"
+        return SimpleDateFormat("MMM d, yyyy", Locale.getDefault()).format(Date(timestampMs))
     }
 
     fun classifyMimeType(mimeType: String?, fileName: String?): MediaCategory {

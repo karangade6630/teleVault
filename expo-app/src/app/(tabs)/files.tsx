@@ -6,6 +6,8 @@ import {
   Pressable,
   TextInput,
   RefreshControl,
+  KeyboardAvoidingView,
+  Platform,
   useWindowDimensions,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -159,6 +161,10 @@ export default function FilesScreen() {
 
   return (
     <SafeAreaView edges={['top', 'left', 'right']} className="flex-1 bg-slate-50 dark:bg-[#131314]">
+      <KeyboardAvoidingView
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        className="flex-1"
+      >
       {isAllView ? (
         <FileCollection
           files={filteredActiveFiles}
@@ -418,7 +424,12 @@ export default function FilesScreen() {
           }
         />
       ) : (
-        <ScrollView className="flex-1 px-4 pt-4" contentContainerStyle={{ paddingBottom: 104 }}>
+        <ScrollView
+          className="flex-1 px-4 pt-4"
+          contentContainerStyle={{ paddingBottom: 104 }}
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag"
+        >
         <View className="flex-row items-center justify-between mb-1 px-1">
           <Text className="text-[22px] font-medium text-slate-900 dark:text-slate-50">Files</Text>
           <View className="flex-row items-center">
@@ -648,6 +659,7 @@ export default function FilesScreen() {
 
         </ScrollView>
       )}
+      </KeyboardAvoidingView>
 
       <FolderPickerModal
         visible={moveModalOpen}

@@ -21,8 +21,10 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.automirrored.outlined.ViewList
@@ -473,15 +475,21 @@ fun RenameFileDialog(
         onDismissRequest = onDismiss,
         title = { Text("Rename File") },
         text = {
-            OutlinedTextField(
-                value = nameInput,
-                onValueChange = { nameInput = it },
-                singleLine = true,
-                label = { Text("File name") },
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .testTag("rename_file_input")
-            )
+                    .verticalScroll(rememberScrollState())
+            ) {
+                OutlinedTextField(
+                    value = nameInput,
+                    onValueChange = { nameInput = it },
+                    singleLine = true,
+                    label = { Text("File name") },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("rename_file_input")
+                )
+            }
         },
         confirmButton = {
             TextButton(

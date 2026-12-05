@@ -221,13 +221,14 @@ export default function FilePreviewScreen() {
         onBack={() => router.back()}
       />
       <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         className="flex-1"
       >
         <ScrollView
           className="flex-1 px-4 pt-4"
-          contentContainerStyle={{ paddingBottom: 32 }}
+          contentContainerStyle={{ paddingBottom: 48 }}
           keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag"
         >
         <MediaPreviewPanel
           file={file}

@@ -96,6 +96,8 @@ export function FileCollection({
       maxToRenderPerBatch={grid ? columns * 3 : 8}
       windowSize={7}
       removeClippedSubviews
+      keyboardShouldPersistTaps="handled"
+      keyboardDismissMode="on-drag"
       contentContainerStyle={[{ paddingBottom: 104 }, contentContainerStyle]}
       columnWrapperStyle={grid ? { paddingHorizontal: 2 } : undefined}
       renderItem={({ item }) =>

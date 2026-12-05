@@ -25,6 +25,7 @@
     },
     "android": {
       "package": "com.televault.cloud",
+      "softwareKeyboardLayoutMode": "resize",
       "permissions": [
         "android.permission.POST_NOTIFICATIONS",
         "android.permission.FOREGROUND_SERVICE",

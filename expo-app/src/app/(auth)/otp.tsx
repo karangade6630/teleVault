@@ -48,13 +48,14 @@ export default function OtpScreen() {
     >
       <AppHeader title="Verification Code" onBack={() => router.back()} />
       <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         className="flex-1"
       >
         <ScrollView
           className="flex-1 px-6 pt-6"
           contentContainerStyle={{ paddingBottom: 32 }}
           keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag"
         >
           <Text className="text-xl font-bold text-slate-900 dark:text-slate-50">
             Enter Telegram Code

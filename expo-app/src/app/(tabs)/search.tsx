@@ -1,5 +1,13 @@
 import React, { useState, useMemo } from 'react';
-import { View, Text, TextInput, ScrollView, Pressable } from 'react-native';
+import {
+  View,
+  Text,
+  TextInput,
+  ScrollView,
+  Pressable,
+  KeyboardAvoidingView,
+  Platform,
+} from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import { Search as SearchIcon, X } from '../../components/common/icons';
@@ -50,6 +58,10 @@ export default function SearchScreen() {
 
   return (
     <SafeAreaView edges={['top', 'left', 'right']} className="flex-1 bg-slate-50 dark:bg-[#131314]">
+      <KeyboardAvoidingView
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        className="flex-1"
+      >
       <View className="px-4 pt-4 pb-3 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800">
         <Text className="text-2xl font-bold text-slate-900 dark:text-slate-50 mb-3">
           Search
@@ -112,7 +124,12 @@ export default function SearchScreen() {
         </ScrollView>
       </View>
 
-      <ScrollView className="flex-1 px-4 pt-3" contentContainerStyle={{ paddingBottom: 32 }}>
+      <ScrollView
+        className="flex-1 px-4 pt-3"
+        contentContainerStyle={{ paddingBottom: 48 }}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
+      >
         {results.length === 0 && extraRemoteResults.length === 0 ? (
           <EmptyState
             icon={<SearchIcon size={22} color={colors.textSecondary} />}
@@ -153,6 +170,7 @@ export default function SearchScreen() {
           </View>
         ) : null}
       </ScrollView>
+      </KeyboardAvoidingView>
     </SafeAreaView>
   );
 }

@@ -227,7 +227,12 @@ export function FolderScannerModal({
             </Pressable>
           </View>
 
-          <ScrollView className="px-4 pt-3" contentContainerStyle={{ paddingBottom: 16 }}>
+          <ScrollView
+            className="px-4 pt-3"
+            contentContainerStyle={{ paddingBottom: 16 }}
+            keyboardShouldPersistTaps="handled"
+            keyboardDismissMode="on-drag"
+          >
             <Text className="text-xs font-semibold text-slate-700 dark:text-slate-300 mb-2">
               File Types to Back Up
             </Text>
