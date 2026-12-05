@@ -3,13 +3,11 @@ package com.example.data.scanner
 import android.content.Context
 import android.net.Uri
 import android.provider.DocumentsContract
-import android.provider.OpenableColumns
 import androidx.documentfile.provider.DocumentFile
 import com.example.data.local.ScannedPhoneFileEntity
 import com.example.data.model.MediaCategory
 import com.example.util.FileClassifier
 import com.example.util.runCatchingNonCancel
-import java.io.File
 import java.security.MessageDigest
 
 data class DiscoveredPhoneFile(
@@ -107,7 +105,7 @@ object RecursiveSafScanner {
                 folderName = folderNameHint,
                 hasPermission = false,
                 files = emptyList(),
-                error = "Android blocked or revoked folder access. Tap Re-grant to choose a subfolder or pick files directly."
+                error = "Folder read permission missing or revoked. Re-add the folder."
             )
         }
 
@@ -276,121 +274,5 @@ object RecursiveSafScanner {
         val raw = "$folderUriString|$relativeSubpath|$fileName|$fileSize|$lastModified"
         val digest = MessageDigest.getInstance("SHA-256").digest(raw.toByteArray(Charsets.UTF_8))
         return digest.joinToString("") { "%02x".format(it) }.take(32)
-    }
-
-    fun isPickedCollectionUri(uriString: String): Boolean = uriString.startsWith("picked://")
-
-    fun defaultDocumentsInitialTreeUri(): Uri =
-        Uri.parse("content://com.android.externalstorage.documents/document/primary%3ADocuments")
-
-    fun canReadUri(context: Context, uriString: String): Boolean {
-        val parsed = runCatchingNonCancel { Uri.parse(uriString) }.getOrNull() ?: return false
-        if (parsed.scheme == "file") {
-            val file = parsed.path?.let { File(it) } ?: return false
-            return file.exists() && file.canRead() && file.length() > 0L
-        }
-        return runCatchingNonCancel {
-            context.contentResolver.openInputStream(parsed)?.use { true } ?: false
-        }.getOrDefault(false)
-    }
-
-    fun inspectSingleUri(
-        context: Context,
-        folderUriString: String,
-        folderName: String,
-        uri: Uri
-    ): DiscoveredPhoneFile? {
-        if (uri.scheme == "file") {
-            val file = uri.path?.let { File(it) } ?: return null
-            if (!file.exists() || !file.canRead() || file.length() <= 0L) return null
-            val name = file.name.trim().ifBlank { "file_${System.currentTimeMillis()}" }
-            val mimeType = FileClassifier.effectiveMimeType(null, name)
-            val category = FileClassifier.classify(mimeType, name)
-            val lastMod = file.lastModified().coerceAtLeast(0L)
-            val size = file.length().coerceAtLeast(0L)
-            val signature = computeStableSignature(
-                folderUriString = folderUriString,
-                relativeSubpath = "",
-                fileName = name,
-                fileSize = size,
-                lastModified = lastMod
-            )
-            return DiscoveredPhoneFile(
-                signature = signature,
-                folderUriString = folderUriString,
-                folderName = folderName,
-                relativeSubpath = "",
-                itemUriString = uri.toString(),
-                fileName = name,
-                mimeType = mimeType,
-                category = category,
-                fileSize = size,
-                lastModified = lastMod
-            )
-        }
-
-        val docFile = runCatchingNonCancel { DocumentFile.fromSingleUri(context, uri) }.getOrNull()
-        var resolvedName = docFile?.name?.trim()
-        var resolvedSize = docFile?.length()?.coerceAtLeast(0L) ?: 0L
-        var lastModified = docFile?.lastModified()?.coerceAtLeast(0L) ?: 0L
-
-        runCatchingNonCancel {
-            context.contentResolver.query(
-                uri,
-                arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE),
-                null,
-                null,
-                null
-            )?.use { cursor ->
-                if (cursor.moveToFirst()) {
-                    val nameIdx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
-                    val sizeIdx = cursor.getColumnIndex(OpenableColumns.SIZE)
-                    if (nameIdx >= 0 && !cursor.isNull(nameIdx)) {
-                        val cursorName = cursor.getString(nameIdx)?.trim()
-                        if (!cursorName.isNullOrBlank()) resolvedName = cursorName
-                    }
-                    if (sizeIdx >= 0 && !cursor.isNull(sizeIdx)) {
-                        val cursorSize = cursor.getLong(sizeIdx)
-                        if (cursorSize > 0L) resolvedSize = cursorSize
-                    }
-                }
-            }
-        }
-
-        val cleanName = resolvedName?.takeIf { it.isNotBlank() }
-            ?: uri.lastPathSegment?.substringAfterLast('/')?.takeIf { it.isNotBlank() }
-            ?: "file_${System.currentTimeMillis()}"
-        if (FileClassifier.isHiddenDotName(cleanName)) return null
-        if (resolvedSize <= 0L) {
-            resolvedSize = runCatchingNonCancel {
-                context.contentResolver.openAssetFileDescriptor(uri, "r")?.use { afd ->
-                    afd.length.coerceAtLeast(0L)
-                } ?: 0L
-            }.getOrDefault(0L)
-        }
-        if (resolvedSize <= 0L) return null
-
-        val rawMime = docFile?.type ?: runCatchingNonCancel { context.contentResolver.getType(uri) }.getOrNull()
-        val mimeType = FileClassifier.effectiveMimeType(rawMime, cleanName)
-        val category = FileClassifier.classify(mimeType, cleanName)
-        val signature = computeStableSignature(
-            folderUriString = folderUriString,
-            relativeSubpath = "",
-            fileName = cleanName,
-            fileSize = resolvedSize,
-            lastModified = lastModified
-        )
-        return DiscoveredPhoneFile(
-            signature = signature,
-            folderUriString = folderUriString,
-            folderName = folderName,
-            relativeSubpath = "",
-            itemUriString = uri.toString(),
-            fileName = cleanName,
-            mimeType = mimeType,
-            category = category,
-            fileSize = resolvedSize,
-            lastModified = lastModified
-        )
     }
 }

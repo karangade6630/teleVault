@@ -1,4 +1,4 @@
-import type { FileCategoryFilter, MediaCategory, VaultFile, VaultFolder } from '../types/domain';
+import type { MediaCategory, VaultFolder } from '../types/domain';
 
 export function formatBytes(bytes: number | null | undefined): string {
   const safe = Math.max(0, Number(bytes || 0));
@@ -48,56 +48,6 @@ export function classifyMimeType(
     return 'audio';
   }
   return 'document';
-}
-
-export function isPdfFile(mimeType: string | null | undefined, fileName?: string | null): boolean {
-  const mime = (mimeType || '').trim().toLowerCase();
-  const name = (fileName || '').trim().toLowerCase();
-  return mime === 'application/pdf' || mime === 'application/x-pdf' || name.endsWith('.pdf');
-}
-
-export type DetailedMediaKind = 'image' | 'video' | 'pdf' | 'document' | 'audio' | 'other';
-
-export function classifyDetailedMediaKind(
-  mimeType: string | null | undefined,
-  fileName?: string | null
-): DetailedMediaKind {
-  const base = classifyMimeType(mimeType, fileName);
-  if (base === 'image' || base === 'video' || base === 'audio') return base;
-  if (isPdfFile(mimeType, fileName)) return 'pdf';
-
-  const mime = (mimeType || '').trim().toLowerCase();
-  const name = (fileName || '').trim().toLowerCase();
-  if (
-    (mime.startsWith('text/') && mime !== 'text/html') ||
-    mime.includes('msword') ||
-    mime.includes('wordprocessingml') ||
-    mime.includes('spreadsheetml') ||
-    mime.includes('ms-excel') ||
-    mime.includes('presentationml') ||
-    mime.includes('ms-powerpoint') ||
-    mime.includes('opendocument') ||
-    mime === 'application/csv' ||
-    mime === 'application/json' ||
-    mime === 'application/xml' ||
-    mime === 'application/rtf' ||
-    mime === 'application/epub+zip' ||
-    /\.(txt|doc|docx|rtf|odt|xls|xlsx|csv|ppt|pptx|md|json|xml|log|epub|pages|numbers|key)$/.test(
-      name
-    )
-  ) {
-    return 'document';
-  }
-  return 'other';
-}
-
-export function matchesFileCategory(file: Pick<VaultFile, 'mime_type' | 'file_name'>, filter: FileCategoryFilter): boolean {
-  if (filter === 'all') return true;
-  if (filter === 'pdf') return isPdfFile(file.mime_type, file.file_name);
-  if (filter === 'document') {
-    return classifyDetailedMediaKind(file.mime_type, file.file_name) === 'document';
-  }
-  return classifyMimeType(file.mime_type, file.file_name) === filter;
 }
 
 export function isTextPreviewable(mimeType: string | null | undefined, fileName?: string | null): boolean {
@@ -170,20 +120,6 @@ export function buildFolderPathMap(folders: VaultFolder[]): Map<string, string> 
 }
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-const FULL_MONTHS = [
-  'January',
-  'February',
-  'March',
-  'April',
-  'May',
-  'June',
-  'July',
-  'August',
-  'September',
-  'October',
-  'November',
-  'December',
-];
 
 /** Google Drive style date: "Today", "Yesterday", "Nov 30", or "Nov 30, 2025" for other years. */
 export function formatDriveDate(iso: string | null | undefined, now: Date = new Date()): string {
@@ -197,81 +133,3 @@ export function formatDriveDate(iso: string | null | undefined, now: Date = new 
   const label = `${MONTHS[d.getMonth()] ?? ''} ${d.getDate()}`;
   return d.getFullYear() === now.getFullYear() ? label : `${label}, ${d.getFullYear()}`;
 }
-
-export function getEffectiveCaptureTimestamp(file: VaultFile): number {
-  const meta = file.customMetadata || {};
-  const candidates = [
-    meta.capture_date,
-    meta.captureDate,
-    meta.date_taken,
-    meta.dateTaken,
-    meta.taken_at,
-    meta.takenAt,
-    meta.source_modified_at,
-    meta.sourceModifiedAt,
-    meta.lastModified,
-    file.uploaded_at,
-    file.updated_at,
-  ];
-  for (const raw of candidates) {
-    if (!raw) continue;
-    const asNumber = Number(raw);
-    if (Number.isFinite(asNumber) && asNumber > 1_000_000_000) {
-      return asNumber < 10_000_000_000 ? asNumber * 1000 : asNumber;
-    }
-    const parsed = Date.parse(raw);
-    if (Number.isFinite(parsed) && parsed > 0) {
-      return parsed;
-    }
-  }
-  return 0;
-}
-
-export interface FileMonthGroup {
-  key: string;
-  label: string;
-  sortKey: number;
-  files: VaultFile[];
-}
-
-export function groupFilesByMonthYear(
-  files: VaultFile[],
-  sortOrder: 'desc' | 'asc' = 'desc'
-): FileMonthGroup[] {
-  if (files.length === 0) return [];
-  const buckets = new Map<string, FileMonthGroup>();
-
-  for (const file of files) {
-    const ts = getEffectiveCaptureTimestamp(file);
-    let sortKey = -1;
-    let label = 'Unknown Date';
-    if (ts > 0) {
-      const date = new Date(ts);
-      if (!Number.isNaN(date.getTime())) {
-        const year = date.getFullYear();
-        const month = date.getMonth();
-        sortKey = year * 100 + month;
-        label = `${FULL_MONTHS[month] ?? ''} ${year}`.trim();
-      }
-    }
-    const key = `${sortKey}_${label}`;
-    const existing = buckets.get(key);
-    if (existing) {
-      existing.files.push(file);
-    } else {
-      buckets.set(key, { key, label, sortKey, files: [file] });
-    }
-  }
-
-  const groups = Array.from(buckets.values());
-  groups.sort((a, b) => {
-    if (sortOrder === 'asc') {
-      const sa = a.sortKey < 0 ? Number.MAX_SAFE_INTEGER : a.sortKey;
-      const sb = b.sortKey < 0 ? Number.MAX_SAFE_INTEGER : b.sortKey;
-      return sa - sb;
-    }
-    return b.sortKey - a.sortKey;
-  });
-  return groups;
-}
-

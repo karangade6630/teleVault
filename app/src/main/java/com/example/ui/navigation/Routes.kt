@@ -27,8 +27,7 @@ data class FileInspectorRoute(val fileId: String)
 data class MediaGalleryRoute(
     val startFileId: String,
     val folderId: String? = null,
-    val fromSearch: Boolean = false,
-    val fromDashboard: Boolean = false
+    val fromSearch: Boolean = false
 )
 
 @Serializable

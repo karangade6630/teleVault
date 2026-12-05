@@ -1,7 +1,11 @@
 package com.example.data.repository
 
+import android.content.ContentValues
 import android.content.Context
 import android.net.Uri
+import android.os.Build
+import android.os.Environment
+import android.provider.MediaStore
 import android.provider.OpenableColumns
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -24,7 +28,6 @@ import com.example.data.local.VaultQueryBuilder
 import com.example.data.model.BackupItemStatus
 import com.example.data.model.FailedBackupItem
 import com.example.data.model.FileCaptionPayload
-import com.example.data.model.FilesViewMode
 import com.example.data.model.FolderBackupConfig
 import com.example.data.model.FolderBackupStats
 import com.example.data.model.FolderBackupStatus
@@ -54,7 +57,6 @@ import com.example.data.remote.SessionCredentials
 import com.example.data.remote.TelegramMtprotoClient
 import com.example.data.remote.TelegramUserInfo
 import com.example.util.BackupNotificationHelper
-import com.example.util.DeviceExportHelper
 import com.example.util.FileClassifier
 import com.example.util.runCatchingNonCancel
 import com.example.worker.BackupWorkScheduler
@@ -143,7 +145,6 @@ class VaultRepository(
 
     private val inFlightDownloads = ConcurrentHashMap<String, Deferred<File>>()
     private val inFlightThumbIds = ConcurrentHashMap.newKeySet<String>()
-    private val attemptedThumbIds = ConcurrentHashMap.newKeySet<String>()
 
     private val uploadCoordinator = UploadCoordinator(context)
     val uploadBatchSummaryFlow: StateFlow<UploadBatchSummary> = uploadCoordinator.uploadBatchSummaryFlow
@@ -182,10 +183,7 @@ class VaultRepository(
     val categoryAggregates: Flow<List<CategoryAggregate>> = dao.observeCategoryAggregates()
     val folderFileCounts: Flow<List<FolderFileCount>> = dao.observeFolderFileCounts()
     val totalActiveFileCount: Flow<Int> = dao.observeTotalFileCount()
-    val rootActiveFileCount: Flow<Int> = dao.observeRootFileCount()
     val trashedCount: Flow<Int> = dao.observeTrashedCount()
-    val filesMutationToken: Flow<String> = dao.observeFilesMutationToken()
-    val filesViewMode: Flow<FilesViewMode> = prefs.filesViewMode
     val themePreference: Flow<ThemePreference> = prefs.themePreference
     val channelConfig: Flow<TelegramChannelConfig> = prefs.channelConfig
     val metadataLimit: Flow<Int> = prefs.metadataLimit
@@ -241,8 +239,6 @@ class VaultRepository(
     }
 
     suspend fun setThemePreference(mode: ThemePreference) = prefs.setThemePreference(mode)
-
-    suspend fun setFilesViewMode(mode: FilesViewMode) = prefs.setFilesViewMode(mode)
 
     suspend fun setMetadataLimit(limit: Int) = prefs.setMetadataLimit(limit)
 
@@ -612,9 +608,6 @@ class VaultRepository(
         mtprotoClient.primeSessionCredentials(cfg.encryptedSession, cfg.apiId)
 
         val offsetId = if (loadOlder) cfg.oldestSyncedMessageId else 0L
-        if (!loadOlder) {
-            attemptedThumbIds.clear()
-        }
         val history = try {
             mtprotoClient.fetchChannelHistory(
                 channelId = cfg.channelId,
@@ -853,26 +846,6 @@ class VaultRepository(
         val hasMore = rows.size > pageSize
         val page = if (hasMore) rows.take(pageSize) else rows
         page to hasMore
-    }
-
-    suspend fun loadGalleryImages(
-        folderId: String? = null,
-        folderIds: List<String>? = folderId?.let { listOf(it) },
-        includeSubfolders: Boolean = false,
-        searchQuery: String = "",
-        sortOption: SortOption = SortOption.NEWEST,
-        limit: Int = 2000
-    ): List<VaultFileEntity> {
-        val (items, _) = loadFilesPage(
-            folderIds = folderIds,
-            includeSubfolders = includeSubfolders,
-            category = MediaCategory.IMAGE,
-            searchQuery = searchQuery,
-            sortOption = sortOption,
-            cursor = null,
-            pageSize = limit
-        )
-        return items
     }
 
     private fun expandFolderSubtreeIds(
@@ -1448,54 +1421,67 @@ class VaultRepository(
         }
     }
 
-    suspend fun getLocalFileForAction(fileId: String): Pair<VaultFileEntity, File> = withContext(Dispatchers.IO) {
-        val file = dao.getFileById(fileId)
-            ?: throw IllegalStateException("File record not found.")
-        val local = ensureFileDownloadedLocally(fileId)
-        file to local
-    }
-
     suspend fun saveFileToDownloads(fileId: String): String = withContext(Dispatchers.IO) {
         val file = dao.getFileById(fileId)
             ?: throw IllegalStateException("File record not found.")
         val source = ensureFileDownloadedLocally(fileId)
         val displayName = file.fileName.ifBlank { source.name }
         val mime = file.mimeType.ifBlank { "application/octet-stream" }
-        val result = DeviceExportHelper.saveFileToDevice(
-            context = context,
-            sourceFile = source,
-            displayName = displayName,
-            mimeType = mime
-        )
-        "Saved $displayName to ${result.savedLocationLabel}"
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val resolver = context.contentResolver
+            val values = ContentValues().apply {
+                put(MediaStore.Downloads.DISPLAY_NAME, displayName)
+                put(MediaStore.Downloads.MIME_TYPE, mime)
+                put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/TeleVault")
+                put(MediaStore.Downloads.IS_PENDING, 1)
+            }
+            val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                ?: throw IllegalStateException("Unable to create file in Downloads.")
+            try {
+                resolver.openOutputStream(uri)?.use { out ->
+                    source.inputStream().use { input -> input.copyTo(out) }
+                } ?: throw IllegalStateException("Unable to write to Downloads.")
+                values.clear()
+                values.put(MediaStore.Downloads.IS_PENDING, 0)
+                resolver.update(uri, values, null, null)
+            } catch (err: Exception) {
+                runCatchingNonCancel { resolver.delete(uri, null, null) }
+                throw err
+            }
+            "Saved $displayName to Downloads/TeleVault"
+        } else {
+            val targetDir = context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: context.filesDir
+            if (!targetDir.exists()) targetDir.mkdirs()
+            val dest = File(targetDir, displayName)
+            source.copyTo(dest, overwrite = true)
+            "Saved $displayName to ${dest.absolutePath}"
+        }
     }
 
     suspend fun prefetchThumbnails(targetFiles: List<VaultFileEntity>? = null) = withContext(Dispatchers.IO) {
         val cfg = prefs.channelConfig.first()
         if (!cfg.isConnected) return@withContext
 
-        val sourceList = targetFiles ?: loadFilesPage(pageSize = 50).first
+        val sourceList = targetFiles ?: loadFilesPage(pageSize = 30).first
         val existingMap = _thumbnailPaths.value
         val candidates = sourceList.filter { file ->
             val category = FileClassifier.classify(file.mimeType, file.fileName)
-            val isPreviewEligible = category == MediaCategory.IMAGE ||
-                category == MediaCategory.VIDEO ||
-                category == MediaCategory.PDF ||
-                category == MediaCategory.DOCUMENT
+            val isVisual = category == MediaCategory.IMAGE || category == MediaCategory.VIDEO
             val msgId = file.telegramMessageId
-            if (!isPreviewEligible || msgId == null || msgId <= 0L) return@filter false
+            if (!isVisual || msgId == null || msgId <= 0L) return@filter false
 
             val cachedThumbPath = existingMap[file.id]
             if (!cachedThumbPath.isNullOrBlank() && File(cachedThumbPath).exists()) return@filter false
 
             val localFull = file.localCachePath?.let { File(it) }?.takeIf { it.exists() && it.length() > 0L }
-            if (localFull != null && (category == MediaCategory.IMAGE || category == MediaCategory.VIDEO)) {
+            if (localFull != null) {
                 generateAndSaveUploadThumbnail(localFull, file.id, file.mimeType, file.fileName)
                 return@filter false
             }
 
-            !inFlightThumbIds.contains(file.id) && !attemptedThumbIds.contains(file.id)
-        }.take(50)
+            !inFlightThumbIds.contains(file.id)
+        }.take(25)
 
         if (candidates.isEmpty()) return@withContext
 
@@ -1521,8 +1507,6 @@ class VaultRepository(
                         _thumbnailPaths.update { it + additions }
                     }
                 }
-            }.onSuccess {
-                candidates.forEach { attemptedThumbIds.add(it.id) }
             }
         } finally {
             candidates.forEach { inFlightThumbIds.remove(it.id) }
@@ -1783,7 +1767,6 @@ class VaultRepository(
     suspend fun clearLocalCacheFiles() = withContext(Dispatchers.IO) {
         cacheDir.listFiles().orEmpty().forEach { it.delete() }
         thumbsDir.listFiles().orEmpty().forEach { it.delete() }
-        attemptedThumbIds.clear()
         _thumbnailPaths.value = emptyMap()
         dao.clearAllLocalCachePaths(System.currentTimeMillis())
     }
@@ -1798,25 +1781,8 @@ class VaultRepository(
     suspend fun getCurrentBackupConfig(): FolderBackupConfig =
         folderBackupCoordinator.getCurrentBackupConfig()
 
-    suspend fun registerSafBackupFolder(
-        treeUri: Uri,
-        filters: FolderFilterSettings? = null,
-        replaceFolderUri: String? = null
-    ): FolderBackupConfig =
-        folderBackupCoordinator.registerSafBackupFolder(treeUri, filters, replaceFolderUri)
-
-    suspend fun registerPickedFilesBackupFolder(
-        folderName: String,
-        uris: List<Uri>,
-        filters: FolderFilterSettings,
-        replaceFolderUri: String? = null
-    ): FolderBackupConfig =
-        folderBackupCoordinator.registerPickedFilesBackupFolder(
-            folderName = folderName,
-            uris = uris,
-            filters = filters,
-            replaceFolderUri = replaceFolderUri
-        )
+    suspend fun registerSafBackupFolder(treeUri: Uri): FolderBackupConfig =
+        folderBackupCoordinator.registerSafBackupFolder(treeUri)
 
     suspend fun removeBackupFolder(uriString: String): FolderBackupConfig =
         folderBackupCoordinator.removeBackupFolder(uriString)

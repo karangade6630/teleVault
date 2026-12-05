@@ -506,12 +506,7 @@ fun FileListRow(
         }
         val previewPath = thumbnailPath?.takeIf { File(it).exists() }
             ?: file.localCachePath?.takeIf { File(it).exists() }
-        val hasThumbnail = previewPath != null && (
-            category == MediaCategory.IMAGE ||
-                category == MediaCategory.VIDEO ||
-                category == MediaCategory.PDF ||
-                category == MediaCategory.DOCUMENT
-            )
+        val hasThumbnail = previewPath != null && (category == MediaCategory.IMAGE || category == MediaCategory.VIDEO)
         val context = LocalContext.current
         Box(
             modifier = Modifier
@@ -587,11 +582,10 @@ fun FileListRow(
                     }
                 }
             }
-            val dateLabel = VaultFormatters.formatShortDate(file.updatedAt.takeIf { it > 0L } ?: file.uploadedAt)
             val msgTag = file.telegramMessageId?.let { " · #$it" } ?: " · Local"
             val holdTag = if (file.temporaryHold) " · Hold" else ""
             Text(
-                text = "${VaultFormatters.formatBytes(file.fileSize)} · $dateLabel$msgTag$holdTag",
+                text = "${VaultFormatters.formatBytes(file.fileSize)}$msgTag$holdTag",
                 style = MaterialTheme.typography.bodySmall,
                 color = ext.mutedText,
                 maxLines = 1,

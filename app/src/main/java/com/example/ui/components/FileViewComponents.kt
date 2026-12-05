@@ -21,9 +21,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -42,7 +39,6 @@ import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -78,160 +74,9 @@ import com.example.data.model.BackupItemStatus
 import com.example.data.model.FilesViewMode
 import com.example.data.model.LiveBackupItem
 import com.example.data.model.MediaCategory
-import com.example.data.model.SortOption
 import com.example.data.model.VaultFormatters
 import com.example.ui.theme.LocalTeleVaultColors
 import java.io.File
-
-data class FileMonthGroup(
-    val key: String,
-    val label: String,
-    val sortKey: Int,
-    val files: List<VaultFileEntity>
-)
-
-fun groupVaultFilesByMonthYear(
-    files: List<VaultFileEntity>,
-    sortOption: SortOption
-): List<FileMonthGroup> {
-    if (files.isEmpty()) return emptyList()
-    val buckets = linkedMapOf<String, MutableList<VaultFileEntity>>()
-    val meta = linkedMapOf<String, Pair<Int, String>>()
-    for (file in files) {
-        val captureMs = VaultFormatters.effectiveCaptureMillis(file.sourceModifiedAt, file.uploadedAt)
-        val (sortKey, label) = VaultFormatters.monthYearBucket(captureMs)
-        val key = "${sortKey}_$label"
-        meta.putIfAbsent(key, sortKey to label)
-        buckets.getOrPut(key) { mutableListOf() }.add(file)
-    }
-    val groups = buckets.entries.map { (key, list) ->
-        val (sortKey, label) = meta.getValue(key)
-        FileMonthGroup(key = key, label = label, sortKey = sortKey, files = list)
-    }
-    return if (sortOption == SortOption.OLDEST) {
-        groups.sortedBy { if (it.sortKey < 0) Int.MAX_VALUE else it.sortKey }
-    } else {
-        groups.sortedByDescending { it.sortKey }
-    }
-}
-
-fun LazyListScope.groupedFileItems(
-    keyPrefix: String,
-    groups: List<FileMonthGroup>,
-    viewMode: FilesViewMode,
-    gridColumns: Int,
-    thumbnailPaths: Map<String, String>,
-    selectionMode: Boolean,
-    selectedIds: Set<String>,
-    onToggleSelect: (String) -> Unit,
-    onFileClick: (VaultFileEntity) -> Unit,
-    onMoreFile: (VaultFileEntity) -> Unit
-) {
-    val safeCols = gridColumns.coerceAtLeast(1)
-    groups.forEach { group ->
-        item(key = "${keyPrefix}_hdr_${group.key}", contentType = "month_header") {
-            val ext = LocalTeleVaultColors.current
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 6.dp, bottom = 2.dp, start = 2.dp, end = 2.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = group.label,
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onBackground
-                )
-                Text(
-                    text = "${group.files.size} ${if (group.files.size == 1) "item" else "items"}",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = ext.mutedText
-                )
-            }
-        }
-
-        if (viewMode == FilesViewMode.GRID) {
-            val rows = group.files.chunked(safeCols)
-            items(
-                items = rows,
-                key = { row -> "${keyPrefix}_grid_${group.key}_${row.first().id}" },
-                contentType = { "grid_row" }
-            ) { rowFiles ->
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    rowFiles.forEach { file ->
-                        FileGridTile(
-                            file = file,
-                            thumbnailPath = thumbnailPaths[file.id],
-                            selectable = selectionMode,
-                            selected = file.id in selectedIds,
-                            onLongClick = { onToggleSelect(file.id) },
-                            onClick = {
-                                if (selectionMode) {
-                                    onToggleSelect(file.id)
-                                } else {
-                                    onFileClick(file)
-                                }
-                            },
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-                    repeat(safeCols - rowFiles.size) {
-                        Spacer(modifier = Modifier.weight(1f))
-                    }
-                }
-            }
-        } else {
-            itemsIndexed(
-                items = group.files,
-                key = { _, file -> "${keyPrefix}_list_${file.id}" },
-                contentType = { _, _ -> "list_row" }
-            ) { idx, file ->
-                val ext = LocalTeleVaultColors.current
-                val isFirst = idx == 0
-                val isLast = idx == group.files.lastIndex
-                val rowShape = RoundedCornerShape(
-                    topStart = if (isFirst) 16.dp else 0.dp,
-                    topEnd = if (isFirst) 16.dp else 0.dp,
-                    bottomStart = if (isLast) 16.dp else 0.dp,
-                    bottomEnd = if (isLast) 16.dp else 0.dp
-                )
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = rowShape,
-                    color = MaterialTheme.colorScheme.surface,
-                    border = BorderStroke(1.dp, ext.cardBorder)
-                ) {
-                    Column {
-                        FileListRow(
-                            file = file,
-                            thumbnailPath = thumbnailPaths[file.id],
-                            selectable = selectionMode,
-                            selected = file.id in selectedIds,
-                            onToggleSelect = { onToggleSelect(file.id) },
-                            onLongClick = { onToggleSelect(file.id) },
-                            onClick = {
-                                if (selectionMode) {
-                                    onToggleSelect(file.id)
-                                } else {
-                                    onFileClick(file)
-                                }
-                            },
-                            onMore = { onMoreFile(file) }
-                        )
-                        if (!isLast) {
-                            HorizontalDivider(color = ext.cardBorder)
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
 
 @Composable
 fun ViewModeToggleButton(
@@ -341,12 +186,7 @@ private fun FileGridTile(
     val category = VaultFormatters.classifyMimeType(file.mimeType, file.fileName)
     val previewPath = thumbnailPath?.takeIf { File(it).exists() }
         ?: file.localCachePath?.takeIf { File(it).exists() }
-    val hasThumbnail = previewPath != null && (
-        category == MediaCategory.IMAGE ||
-            category == MediaCategory.VIDEO ||
-            category == MediaCategory.PDF ||
-            category == MediaCategory.DOCUMENT
-        )
+    val hasThumbnail = previewPath != null && (category == MediaCategory.IMAGE || category == MediaCategory.VIDEO)
     val context = LocalContext.current
 
     Box(

@@ -67,25 +67,15 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
-import com.example.data.local.VaultFileEntity
-import com.example.data.model.BackupFolderSource
-import com.example.data.model.MediaCategory
 import com.example.data.model.ThemePreference
 import com.example.data.model.TransferStatus
-import com.example.data.model.VaultFormatters
-import com.example.data.scanner.RecursiveSafScanner
-import com.example.ui.components.AddBackupSourceDialog
-import com.example.ui.components.FileActionsSheetHost
-import com.example.ui.components.FolderAccessRecoveryDialog
 import com.example.ui.components.FolderBackupScannerDialog
-import com.example.ui.components.NewFolderBackupConfigDialog
 import com.example.ui.components.UploadSourceBottomSheet
 import com.example.ui.navigation.ChannelSetupRoute
 import com.example.ui.navigation.FileInspectorRoute
 import com.example.ui.navigation.FilesRoute
 import com.example.ui.navigation.FolderDetailRoute
 import com.example.ui.navigation.HomeRoute
-import com.example.ui.navigation.MediaGalleryRoute
 import com.example.ui.navigation.SearchRoute
 import com.example.ui.navigation.SettingsRoute
 import com.example.ui.navigation.UploadsRoute
@@ -94,7 +84,6 @@ import com.example.ui.screens.DashboardScreen
 import com.example.ui.screens.FileInspectorScreen
 import com.example.ui.screens.FilesScreen
 import com.example.ui.screens.FolderDetailScreen
-import com.example.ui.screens.FullScreenGalleryScreen
 import com.example.ui.screens.SearchScreen
 import com.example.ui.screens.SettingsScreen
 import com.example.ui.screens.UploadsScreen
@@ -159,13 +148,6 @@ private fun TeleVaultApp(viewModel: VaultViewModel) {
     var uploadSheetOpen by remember { mutableStateOf(false) }
     var targetUploadFolderId by remember { mutableStateOf("root") }
     var backupScannerOpen by remember { mutableStateOf(false) }
-    var addSourceDialogOpen by remember { mutableStateOf(false) }
-    var recoveryFolder by remember { mutableStateOf<BackupFolderSource?>(null) }
-    var showSafBlockedHelper by remember { mutableStateOf(false) }
-    var pendingCollectionDefaultName by remember { mutableStateOf("Downloads") }
-    var pendingCollectionReplaceUri by remember { mutableStateOf<String?>(null) }
-    var safLaunchOriginWasRecovery by remember { mutableStateOf(false) }
-    var activeMoreFile by remember { mutableStateOf<VaultFileEntity?>(null) }
 
     val mediaPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickMultipleVisualMedia()
@@ -191,78 +173,19 @@ private fun TeleVaultApp(viewModel: VaultViewModel) {
         }
     }
 
-    val backupCollectionDocsLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenMultipleDocuments()
-    ) { uris ->
-        val replaceUri = pendingCollectionReplaceUri
-        pendingCollectionReplaceUri = null
-        if (uris.isNotEmpty()) {
-            viewModel.preparePendingPickedFiles(
-                uris = uris,
-                defaultFolderName = pendingCollectionDefaultName,
-                replaceFolderUri = replaceUri
-            )
-        }
-    }
-
-    val backupCollectionMediaLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.PickMultipleVisualMedia()
-    ) { uris ->
-        val replaceUri = pendingCollectionReplaceUri
-        pendingCollectionReplaceUri = null
-        if (uris.isNotEmpty()) {
-            viewModel.preparePendingPickedFiles(
-                uris = uris,
-                defaultFolderName = pendingCollectionDefaultName,
-                replaceFolderUri = replaceUri
-            )
-        }
-    }
-
     val safFolderPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocumentTree()
     ) { treeUri ->
-        val wasRecovery = safLaunchOriginWasRecovery
-        safLaunchOriginWasRecovery = false
         if (treeUri != null) {
-            recoveryFolder = null
-            showSafBlockedHelper = false
-            viewModel.preparePendingSafFolder(treeUri)
-        } else {
-            viewModel.setRegrantTargetFolderUri(null)
-            if (!wasRecovery) {
-                showSafBlockedHelper = true
-            }
+            viewModel.addSafBackupFolder(treeUri)
         }
     }
-
-    var pendingNotificationAction by remember { mutableStateOf<(() -> Unit)?>(null) }
 
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
     ) { _ ->
-        val action = pendingNotificationAction
-        pendingNotificationAction = null
-        if (action != null) {
-            action()
-        } else {
-            viewModel.runSelectedFoldersBackup {
-                backupScannerOpen = false
-            }
-        }
-    }
-
-    val runWithNotificationPermission: (() -> Unit) -> Unit = { action ->
-        val needsNotifPermission = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-            ContextCompat.checkSelfPermission(
-                context,
-                Manifest.permission.POST_NOTIFICATIONS
-            ) != PackageManager.PERMISSION_GRANTED
-        if (needsNotifPermission) {
-            pendingNotificationAction = action
-            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-        } else {
-            action()
+        viewModel.runSelectedFoldersBackup {
+            backupScannerOpen = false
         }
     }
 
@@ -298,22 +221,6 @@ private fun TeleVaultApp(viewModel: VaultViewModel) {
     val openUploadPicker: (String) -> Unit = { folderId ->
         targetUploadFolderId = folderId
         uploadSheetOpen = true
-    }
-
-    val openVaultFile: (VaultFileEntity, String?, Boolean, Boolean) -> Unit = { file, folderId, fromSearch, fromDashboard ->
-        val category = VaultFormatters.classifyMimeType(file.mimeType, file.fileName)
-        if (category == MediaCategory.IMAGE) {
-            val route = MediaGalleryRoute(
-                startFileId = file.id,
-                folderId = folderId,
-                fromSearch = fromSearch,
-                fromDashboard = fromDashboard
-            )
-            viewModel.openGallery(route)
-            navController.navigate(route)
-        } else {
-            navController.navigate(FileInspectorRoute(file.id))
-        }
     }
 
     val navigateTab: (Any) -> Unit = { route ->
@@ -423,8 +330,7 @@ private fun TeleVaultApp(viewModel: VaultViewModel) {
                             },
                             onOpenFilesTab = { navigateTab(FilesRoute) },
                             onOpenUploadsTab = { navigateTab(UploadsRoute) },
-                            onOpenFile = { file -> openVaultFile(file, null, false, true) },
-                            onMoreFile = { activeMoreFile = it },
+                            onOpenFile = { file -> navController.navigate(FileInspectorRoute(file.id)) },
                             onPrefetchThumbnails = viewModel::prefetchThumbnailsForFiles
                         )
                     }
@@ -437,7 +343,7 @@ private fun TeleVaultApp(viewModel: VaultViewModel) {
                                 viewModel.clearSelection()
                                 navController.navigate(FolderDetailRoute(folder.id))
                             },
-                            onOpenFile = { file -> openVaultFile(file, null, false, false) },
+                            onOpenFile = { file -> navController.navigate(FileInspectorRoute(file.id)) },
                             onUploadClick = { openUploadPicker("root") },
                             onSetViewMode = viewModel::setFilesViewMode,
                             onCategoryFilterChange = viewModel::setFilesCategoryFilter,
@@ -454,7 +360,6 @@ private fun TeleVaultApp(viewModel: VaultViewModel) {
                             onDeleteSelected = viewModel::deleteSelectedFiles,
                             onRestoreFile = viewModel::restoreFile,
                             onPurgeFile = { id -> viewModel.purgeFile(id) },
-                            onMoreFile = { activeMoreFile = it },
                             onPrefetchThumbnails = viewModel::prefetchThumbnailsForFiles
                         )
                     }
@@ -485,12 +390,9 @@ private fun TeleVaultApp(viewModel: VaultViewModel) {
                             onQueryChange = viewModel::setSearchQuery,
                             onCategoryChange = viewModel::setSearchCategory,
                             onSortChange = viewModel::setSearchSort,
-                            onSetViewMode = viewModel::setFilesViewMode,
                             onLoadNextPage = viewModel::loadNextSearchPage,
                             onRetryPage = viewModel::retrySearchPage,
-                            onOpenFile = { file -> openVaultFile(file, null, true, false) },
-                            onToggleSelect = viewModel::toggleFileSelection,
-                            onMoreFile = { activeMoreFile = it },
+                            onOpenFile = { file -> navController.navigate(FileInspectorRoute(file.id)) },
                             onPrefetchThumbnails = viewModel::prefetchThumbnailsForFiles
                         )
                     }
@@ -526,7 +428,7 @@ private fun TeleVaultApp(viewModel: VaultViewModel) {
                                 viewModel.clearSelection()
                                 navController.navigate(FolderDetailRoute(folder.id))
                             },
-                            onOpenFile = { file -> openVaultFile(file, route.folderId, false, false) },
+                            onOpenFile = { file -> navController.navigate(FileInspectorRoute(file.id)) },
                             onUploadHere = { openUploadPicker(route.folderId) },
                             onSetViewMode = viewModel::setFilesViewMode,
                             onCategoryFilterChange = viewModel::setFolderCategoryFilter,
@@ -541,37 +443,7 @@ private fun TeleVaultApp(viewModel: VaultViewModel) {
                             onMoveSelected = viewModel::moveSelectedFiles,
                             onSetHoldSelected = viewModel::setSelectedHold,
                             onDeleteSelected = viewModel::deleteSelectedFiles,
-                            onMoreFile = { activeMoreFile = it },
                             onPrefetchThumbnails = viewModel::prefetchThumbnailsForFiles
-                        )
-                    }
-
-                    composable<MediaGalleryRoute> { entry ->
-                        val route = entry.toRoute<MediaGalleryRoute>()
-                        val galleryImages by viewModel.galleryImages.collectAsStateWithLifecycle()
-                        val galleryLoading by viewModel.galleryLoading.collectAsStateWithLifecycle()
-                        LaunchedEffect(route) {
-                            if (galleryImages.none { it.id == route.startFileId }) {
-                                viewModel.openGallery(route)
-                            }
-                        }
-                        FullScreenGalleryScreen(
-                            startFileId = route.startFileId,
-                            images = galleryImages,
-                            isLoading = galleryLoading,
-                            state = state,
-                            onBack = { navController.popBackStack() },
-                            onEnsureDownloaded = viewModel::getOrDownloadLocalFile,
-                            onPrefetchThumbnails = viewModel::prefetchThumbnailsForFiles,
-                            onShareFile = { fileId -> viewModel.shareFile(context, fileId) },
-                            onSaveToDevice = viewModel::saveFileToDownloads,
-                            onToggleSelect = viewModel::toggleFileSelection,
-                            onRenameFile = viewModel::renameFile,
-                            onMoveFile = viewModel::moveSingleFile,
-                            onToggleHold = viewModel::toggleSingleHold,
-                            onOpenInspector = { fileId -> navController.navigate(FileInspectorRoute(fileId)) },
-                            onOpenWith = { fileId -> viewModel.openFileWith(context, fileId) },
-                            onSoftDelete = viewModel::softDeleteFile
                         )
                     }
 
@@ -666,8 +538,7 @@ private fun TeleVaultApp(viewModel: VaultViewModel) {
                 backupScannerOpen = false
             },
             onRescan = viewModel::scanBackupFolders,
-            onAddFolderClick = { addSourceDialogOpen = true },
-            onRecoverFolder = { folder -> recoveryFolder = folder },
+            onAddFolderClick = { safFolderPickerLauncher.launch(null) },
             onToggleFolder = viewModel::toggleBackupFolderSelected,
             onRemoveFolder = viewModel::removeBackupFolder,
             onToggleFolderFilter = viewModel::toggleFolderFilterCategory,
@@ -685,7 +556,14 @@ private fun TeleVaultApp(viewModel: VaultViewModel) {
             onClearFailed = viewModel::clearFailedBackupItems,
             onCancelBackup = viewModel::cancelActiveBackup,
             onStartBackup = {
-                runWithNotificationPermission {
+                val needsNotifPermission = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                    ContextCompat.checkSelfPermission(
+                        context,
+                        Manifest.permission.POST_NOTIFICATIONS
+                    ) != PackageManager.PERMISSION_GRANTED
+                if (needsNotifPermission) {
+                    notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                } else {
                     viewModel.runSelectedFoldersBackup {
                         backupScannerOpen = false
                     }
@@ -693,109 +571,4 @@ private fun TeleVaultApp(viewModel: VaultViewModel) {
             }
         )
     }
-
-    if (addSourceDialogOpen) {
-        AddBackupSourceDialog(
-            onPickSafFolder = {
-                addSourceDialogOpen = false
-                viewModel.setRegrantTargetFolderUri(null)
-                safLaunchOriginWasRecovery = false
-                safFolderPickerLauncher.launch(RecursiveSafScanner.defaultDocumentsInitialTreeUri())
-            },
-            onPickDocuments = {
-                addSourceDialogOpen = false
-                pendingCollectionDefaultName = "Downloads"
-                pendingCollectionReplaceUri = null
-                backupCollectionDocsLauncher.launch(arrayOf("*/*"))
-            },
-            onPickMedia = {
-                addSourceDialogOpen = false
-                pendingCollectionDefaultName = "Phone Media"
-                pendingCollectionReplaceUri = null
-                backupCollectionMediaLauncher.launch(
-                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)
-                )
-            },
-            onDismiss = { addSourceDialogOpen = false }
-        )
-    }
-
-    if (recoveryFolder != null || showSafBlockedHelper) {
-        val targetFolder = recoveryFolder
-        FolderAccessRecoveryDialog(
-            folder = targetFolder,
-            isCancelledPrompt = showSafBlockedHelper && targetFolder == null,
-            onRetrySafFolder = {
-                recoveryFolder = null
-                showSafBlockedHelper = false
-                viewModel.setRegrantTargetFolderUri(targetFolder?.uriString)
-                safLaunchOriginWasRecovery = targetFolder != null
-                safFolderPickerLauncher.launch(RecursiveSafScanner.defaultDocumentsInitialTreeUri())
-            },
-            onPickDocumentsFallback = {
-                recoveryFolder = null
-                showSafBlockedHelper = false
-                pendingCollectionDefaultName = targetFolder?.name ?: "Downloads"
-                pendingCollectionReplaceUri = targetFolder?.uriString
-                backupCollectionDocsLauncher.launch(arrayOf("*/*"))
-            },
-            onPickMediaFallback = {
-                recoveryFolder = null
-                showSafBlockedHelper = false
-                pendingCollectionDefaultName = targetFolder?.name ?: "Phone Media"
-                pendingCollectionReplaceUri = targetFolder?.uriString
-                backupCollectionMediaLauncher.launch(
-                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)
-                )
-            },
-            onRemoveFolder = targetFolder?.let { broken ->
-                {
-                    recoveryFolder = null
-                    viewModel.removeBackupFolder(broken.uriString)
-                }
-            },
-            onDismiss = {
-                recoveryFolder = null
-                showSafBlockedHelper = false
-                viewModel.setRegrantTargetFolderUri(null)
-            }
-        )
-    }
-
-    state.pendingSafFolder?.let { draft ->
-        NewFolderBackupConfigDialog(
-            draft = draft,
-            onNameChange = viewModel::updatePendingSafFolderName,
-            onToggleCategory = viewModel::togglePendingSafFolderCategory,
-            onSetAllFilters = viewModel::setAllPendingSafFolderFilters,
-            onConfirmScanAndBackup = {
-                runWithNotificationPermission {
-                    viewModel.confirmPendingSafFolderAndBackup {
-                        backupScannerOpen = false
-                    }
-                }
-            },
-            onCancel = viewModel::cancelPendingSafFolder
-        )
-    }
-
-    FileActionsSheetHost(
-        activeFile = activeMoreFile,
-        folders = state.folders,
-        onDismissSheet = { activeMoreFile = null },
-        onOpenPreview = { file ->
-            val folderId = if (currentDest?.hasRoute<FolderDetailRoute>() == true) state.activeFolderId else null
-            val fromSearch = currentDest?.hasRoute<SearchRoute>() == true
-            val fromDashboard = currentDest?.hasRoute<HomeRoute>() == true
-            openVaultFile(file, folderId, fromSearch, fromDashboard)
-        },
-        onOpenInspector = { file -> navController.navigate(FileInspectorRoute(file.id)) },
-        onRenameFile = viewModel::renameFile,
-        onMoveFile = viewModel::moveSingleFile,
-        onShareFile = { fileId -> viewModel.shareFile(context, fileId) },
-        onDownloadFile = viewModel::saveFileToDownloads,
-        onOpenWith = { fileId -> viewModel.openFileWith(context, fileId) },
-        onToggleHold = viewModel::toggleSingleHold,
-        onSoftDelete = { fileId -> viewModel.softDeleteFile(fileId) }
-    )
 }

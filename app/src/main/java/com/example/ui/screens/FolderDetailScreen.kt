@@ -4,7 +4,6 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -64,7 +63,8 @@ import com.example.data.local.VaultFolderEntity
 import com.example.data.model.FilesViewMode
 import com.example.data.model.MediaCategory
 import com.example.data.model.SortOption
-import com.example.data.model.VaultFormatters
+import com.example.ui.components.FileGridSection
+import com.example.ui.components.FileListRow
 import com.example.ui.components.FolderPickerDialog
 import com.example.ui.components.FolderRowCard
 import com.example.ui.components.LazyListPaginationEffect
@@ -72,8 +72,6 @@ import com.example.ui.components.PagedListFooter
 import com.example.ui.components.VaultEmptyState
 import com.example.ui.components.VaultFilterSortHeader
 import com.example.ui.components.ViewModeToggleButton
-import com.example.ui.components.groupVaultFilesByMonthYear
-import com.example.ui.components.groupedFileItems
 import com.example.ui.theme.LocalTeleVaultColors
 import com.example.ui.viewmodel.VaultUiState
 
@@ -103,7 +101,6 @@ fun FolderDetailScreen(
     onMoveSelected: (String) -> Unit,
     onSetHoldSelected: (Boolean) -> Unit,
     onDeleteSelected: () -> Unit,
-    onMoreFile: (VaultFileEntity) -> Unit = {},
     onPrefetchThumbnails: (List<VaultFileEntity>) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
@@ -117,29 +114,15 @@ fun FolderDetailScreen(
         state.folders.filter { it.parentId == folderId }
     }
     val folderFiles = state.pagedFolderFiles.items
-    val groupedFolderFiles = remember(folderFiles, state.folderSort) {
-        groupVaultFilesByMonthYear(folderFiles, state.folderSort)
-    }
-    val previewCandidates = remember(folderFiles, state.thumbnailPaths) {
-        folderFiles.filter { file ->
-            val cat = VaultFormatters.classifyMimeType(file.mimeType, file.fileName)
-            val eligible = cat == MediaCategory.IMAGE ||
-                cat == MediaCategory.VIDEO ||
-                cat == MediaCategory.PDF ||
-                cat == MediaCategory.DOCUMENT
-            eligible && file.telegramMessageId != null && state.thumbnailPaths[file.id].isNullOrBlank()
-        }.take(50)
-    }
     val folderFileIds = remember(folderFiles) { folderFiles.map { it.id } }
     val allFolderFilesSelected = folderFileIds.isNotEmpty() && folderFileIds.all { it in state.selectedFileIds }
     val totalInFolder = state.folderFileCounts[folderId] ?: folderFiles.size
     val hasActiveFilterOrQuery = state.folderCategoryFilter != MediaCategory.ALL ||
         state.folderSearchQuery.isNotBlank()
-    val canLoadRemoteMore = state.channelConfig.isConnected && !state.channelConfig.channelHistoryExhausted
 
-    LaunchedEffect(previewCandidates, state.channelConfig.isConnected) {
-        if (state.channelConfig.isConnected && previewCandidates.isNotEmpty()) {
-            onPrefetchThumbnails(previewCandidates)
+    LaunchedEffect(folderFiles, state.channelConfig.isConnected) {
+        if (state.channelConfig.isConnected && folderFiles.isNotEmpty()) {
+            onPrefetchThumbnails(folderFiles.take(25))
         }
     }
 
@@ -151,8 +134,6 @@ fun FolderDetailScreen(
     LazyListPaginationEffect(
         listState = listState,
         state = state.pagedFolderFiles,
-        canLoadRemoteMore = canLoadRemoteMore,
-        remoteError = state.remoteHistoryError,
         prefetchThreshold = 5,
         onLoadMore = onLoadNextPage
     )
@@ -221,24 +202,19 @@ fun FolderDetailScreen(
             )
         }
     ) { padding ->
-        BoxWithConstraints(
+        Box(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding),
             contentAlignment = Alignment.TopCenter
         ) {
-            val gridColumns = when {
-                maxWidth >= 660.dp -> 5
-                maxWidth >= 480.dp -> 4
-                else -> 3
-            }
             LazyColumn(
                 state = listState,
                 modifier = Modifier
                     .fillMaxSize()
                     .widthIn(max = 760.dp),
                 contentPadding = PaddingValues(16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 item {
                     Row(
@@ -480,27 +456,55 @@ fun FolderDetailScreen(
                         }
                     }
                     folderFiles.isNotEmpty() -> {
-                        groupedFileItems(
-                            keyPrefix = "folder_$folderId",
-                            groups = groupedFolderFiles,
-                            viewMode = state.filesViewMode,
-                            gridColumns = gridColumns,
-                            thumbnailPaths = state.thumbnailPaths,
-                            selectionMode = state.selectionMode,
-                            selectedIds = state.selectedFileIds,
-                            onToggleSelect = onToggleSelect,
-                            onFileClick = onOpenFile,
-                            onMoreFile = onMoreFile
-                        )
+                        if (state.filesViewMode == FilesViewMode.GRID) {
+                            item {
+                                FileGridSection(
+                                    files = folderFiles,
+                                    thumbnailPaths = state.thumbnailPaths,
+                                    selectionMode = state.selectionMode,
+                                    selectedIds = state.selectedFileIds,
+                                    onToggleSelect = onToggleSelect,
+                                    onFileClick = onOpenFile
+                                )
+                            }
+                        } else {
+                            item {
+                                Surface(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    shape = MaterialTheme.shapes.large,
+                                    color = MaterialTheme.colorScheme.surface,
+                                    border = BorderStroke(1.dp, ext.cardBorder)
+                                ) {
+                                    Column {
+                                        folderFiles.forEachIndexed { idx, file ->
+                                            FileListRow(
+                                                file = file,
+                                                thumbnailPath = state.thumbnailPaths[file.id],
+                                                selectable = state.selectionMode,
+                                                selected = file.id in state.selectedFileIds,
+                                                onToggleSelect = { onToggleSelect(file.id) },
+                                                onLongClick = { onToggleSelect(file.id) },
+                                                onClick = {
+                                                    if (state.selectionMode) {
+                                                        onToggleSelect(file.id)
+                                                    } else {
+                                                        onOpenFile(file)
+                                                    }
+                                                }
+                                            )
+                                            if (idx < folderFiles.lastIndex) {
+                                                HorizontalDivider(color = ext.cardBorder)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
                         item {
                             PagedListFooter(
                                 state = state.pagedFolderFiles,
                                 onRetry = onRetryPage,
-                                itemLabel = "files",
-                                canLoadRemoteMore = canLoadRemoteMore,
-                                isLoadingRemoteMore = state.loadingOlderRemote,
-                                remoteError = state.remoteHistoryError,
-                                onLoadRemoteMore = onLoadNextPage
+                                itemLabel = "files"
                             )
                         }
                     }

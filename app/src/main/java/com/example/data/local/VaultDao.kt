@@ -81,14 +81,8 @@ interface VaultDao {
     @Query("SELECT COUNT(*) FROM files WHERE deletedAt IS NULL")
     fun observeTotalFileCount(): Flow<Int>
 
-    @Query("SELECT COUNT(*) FROM files WHERE deletedAt IS NULL AND folderId = 'root'")
-    fun observeRootFileCount(): Flow<Int>
-
     @Query("SELECT COUNT(*) FROM files WHERE deletedAt IS NOT NULL")
     fun observeTrashedCount(): Flow<Int>
-
-    @Query("SELECT COALESCE(MAX(updatedAt), 0) || ':' || COUNT(*) FROM files WHERE deletedAt IS NULL")
-    fun observeFilesMutationToken(): Flow<String>
 
     @RawQuery
     suspend fun getPagedFiles(query: SupportSQLiteQuery): List<VaultFileEntity>

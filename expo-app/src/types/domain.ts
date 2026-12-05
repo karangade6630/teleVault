@@ -2,17 +2,6 @@ export type ThemeMode = 'system' | 'light' | 'dark';
 
 export type MediaCategory = 'all' | 'image' | 'video' | 'document' | 'audio';
 
-export type FileCategoryFilter = MediaCategory | 'pdf';
-
-export interface FolderTypeFilters {
-  photos: boolean;
-  videos: boolean;
-  pdfs: boolean;
-  docs: boolean;
-  audio: boolean;
-  other: boolean;
-}
-
 export type AuthStatus =
   | 'booting'
   | 'unauthenticated'
@@ -157,23 +146,13 @@ export interface CacheStats {
   maxBytes: number;
 }
 
-export interface PickedCollectionAsset {
-  uri: string;
-  fileName: string;
-  mimeType: string;
-  size: number;
-  stagedUri?: string | null;
-}
-
 export interface BackupFolderSource {
   id: string;
   name: string;
-  kind: 'media_album' | 'saf_directory' | 'ios_files_dir' | 'ios_picked_dir' | 'picked_collection';
+  kind: 'media_album' | 'saf_directory' | 'ios_files_dir';
   assetCount?: number;
   permissionMissing?: boolean;
   lastError?: string | null;
-  filters?: FolderTypeFilters;
-  pickedAssets?: PickedCollectionAsset[];
 }
 
 export interface FolderBackupStats {

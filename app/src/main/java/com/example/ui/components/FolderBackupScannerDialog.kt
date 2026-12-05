@@ -23,17 +23,14 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.outlined.BatterySaver
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.CreateNewFolder
 import androidx.compose.material.icons.outlined.DeleteOutline
-import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.FolderSpecial
-import androidx.compose.material.icons.outlined.PhotoLibrary
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.Tune
@@ -44,14 +41,12 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -77,16 +72,11 @@ import com.example.data.model.FailedBackupItem
 import com.example.data.model.FolderBackupConfig
 import com.example.data.model.FolderBackupStatus
 import com.example.data.model.FolderScanState
-import com.example.data.model.FolderSourceKind
 import com.example.data.model.MediaCategory
 import com.example.data.model.PagedListState
 import com.example.data.model.SortOption
 import com.example.data.model.VaultFormatters
 import com.example.ui.theme.LocalTeleVaultColors
-import com.example.ui.theme.PureWhite
-import com.example.ui.theme.Sky500
-import com.example.ui.theme.Sky700
-import com.example.ui.viewmodel.PendingSafFolderDraft
 import java.util.Locale
 
 private val filterCategoriesOrder = listOf(
@@ -114,7 +104,6 @@ fun FolderBackupScannerDialog(
     onDismiss: () -> Unit,
     onRescan: () -> Unit,
     onAddFolderClick: () -> Unit,
-    onRecoverFolder: (BackupFolderSource) -> Unit = { onAddFolderClick() },
     onToggleFolder: (String) -> Unit,
     onRemoveFolder: (String) -> Unit,
     onToggleFolderFilter: (String, MediaCategory) -> Unit = { _, _ -> },
@@ -170,6 +159,12 @@ fun FolderBackupScannerDialog(
         !status.running &&
         selectedMatchCount == 0 &&
         selectedFolders.all { it.scanState == FolderScanState.READY || it.totalCount > 0 || !it.filters.anyEnabled }
+
+    LaunchedEffect(Unit) {
+        if (!status.running && !status.scanning) {
+            onRescan()
+        }
+    }
 
     Dialog(
         onDismissRequest = { if (!status.running) onDismiss() },
@@ -508,7 +503,7 @@ fun FolderBackupScannerDialog(
                                                 overflow = TextOverflow.Ellipsis
                                             )
                                             Text(
-                                                text = "${folder.sourceKind.label} · ${folder.matchingCount}/${folder.totalCount} files · ${enabledFiltersSummary(folder)}",
+                                                text = "${folder.matchingCount} matching · ${folder.totalCount} total · ${enabledFiltersSummary(folder)}",
                                                 style = MaterialTheme.typography.bodySmall,
                                                 color = if (folder.selected && folder.matchingCount == 0 && folder.totalCount > 0) {
                                                     ext.amberText
@@ -552,7 +547,7 @@ fun FolderBackupScannerDialog(
                                         }
                                         if (!folder.hasPermission) {
                                             TextButton(
-                                                onClick = { onRecoverFolder(folder) },
+                                                onClick = onAddFolderClick,
                                                 enabled = !status.running,
                                                 modifier = Modifier
                                                     .minimumInteractiveComponentSize()
@@ -681,11 +676,11 @@ fun FolderBackupScannerDialog(
                                             ) {
                                                 filterCategoriesOrder.forEach { category ->
                                                     val enabled = folder.filters.allows(category)
-                                                    BackupTypeFilterChip(
+                                                    FilterChip(
                                                         selected = enabled,
                                                         enabled = !status.running,
-                                                        label = category.label,
                                                         onClick = { onToggleFolderFilter(folder.uriString, category) },
+                                                        label = { Text(category.label, maxLines = 1, softWrap = false) },
                                                         modifier = Modifier.testTag(
                                                             "backup_folder_${index}_chip_${category.name.lowercase(Locale.US)}"
                                                         )
@@ -1090,513 +1085,4 @@ private fun ScannedFilesPreviewDialog(
             }
         }
     }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-fun NewFolderBackupConfigDialog(
-    draft: PendingSafFolderDraft,
-    onNameChange: (String) -> Unit = {},
-    onToggleCategory: (MediaCategory) -> Unit,
-    onSetAllFilters: (Boolean) -> Unit,
-    onConfirmScanAndBackup: () -> Unit,
-    onCancel: () -> Unit
-) {
-    val ext = LocalTeleVaultColors.current
-    val allSelected = filterCategoriesOrder.all { draft.filters.allows(it) }
-
-    Dialog(
-        onDismissRequest = onCancel,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
-    ) {
-        Surface(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp)
-                .widthIn(max = 500.dp),
-            shape = MaterialTheme.shapes.extraLarge,
-            color = MaterialTheme.colorScheme.surface,
-            tonalElevation = 6.dp,
-            border = BorderStroke(1.dp, ext.cardBorder)
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(18.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.FolderSpecial,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(26.dp)
-                    )
-                    Spacer(Modifier.width(10.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = if (draft.isPickedCollection) {
-                                "Configure Picked Files Backup"
-                            } else {
-                                "Select Types to Back Up"
-                            },
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Text(
-                            text = if (draft.isPickedCollection) {
-                                "${draft.pickedUris.size} file(s) selected · ${draft.displayName}"
-                            } else {
-                                draft.displayName
-                            },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = ext.skyAccentText,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                    IconButton(
-                        onClick = onCancel,
-                        modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .testTag("new_folder_close_button")
-                    ) {
-                        Icon(Icons.Outlined.Close, contentDescription = "Cancel adding folder")
-                    }
-                }
-
-                if (draft.editableName) {
-                    OutlinedTextField(
-                        value = draft.displayName,
-                        onValueChange = onNameChange,
-                        label = { Text("Cloud Folder Name") },
-                        singleLine = true,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("new_folder_name_input")
-                    )
-                }
-
-                Text(
-                    text = if (draft.isPickedCollection) {
-                        "Choose which file types from these picked files should mirror into \"${draft.displayName.ifBlank { "Downloads & Docs" }}\"."
-                    } else {
-                        "Choose which file types to scan and mirror from \"${draft.displayName}\" into your cloud vault."
-                    },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = ext.mutedText
-                )
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "File types",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    TextButton(
-                        onClick = { onSetAllFilters(!allSelected) },
-                        modifier = Modifier.testTag("new_folder_toggle_all_button")
-                    ) {
-                        Text(if (allSelected) "Clear All" else "Select All")
-                    }
-                }
-
-                FlowRow(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    filterCategoriesOrder.forEach { category ->
-                        val selected = draft.filters.allows(category)
-                        BackupTypeFilterChip(
-                            selected = selected,
-                            enabled = true,
-                            label = category.label,
-                            onClick = { onToggleCategory(category) },
-                            modifier = Modifier.testTag("new_folder_chip_${category.name.lowercase()}")
-                        )
-                    }
-                }
-
-                if (!draft.filters.anyEnabled) {
-                    Text(
-                        text = "Select at least one file type to scan and back up.",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = ext.amberText
-                    )
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    OutlinedButton(
-                        onClick = onCancel,
-                        modifier = Modifier
-                            .weight(1f)
-                            .heightIn(min = 48.dp)
-                            .testTag("new_folder_cancel_button")
-                    ) {
-                        Text("Cancel", maxLines = 1, softWrap = false)
-                    }
-                    Button(
-                        onClick = onConfirmScanAndBackup,
-                        enabled = draft.filters.anyEnabled,
-                        modifier = Modifier
-                            .weight(1f)
-                            .heightIn(min = 48.dp)
-                            .testTag("new_folder_scan_backup_button")
-                    ) {
-                        Text(
-                            text = if (draft.isPickedCollection) {
-                                "Scan and Back Up"
-                            } else {
-                                "Scan and Back Up"
-                            },
-                            maxLines = 1,
-                            softWrap = false
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-fun AddBackupSourceDialog(
-    onPickSafFolder: () -> Unit,
-    onPickDocuments: () -> Unit,
-    onPickMedia: () -> Unit,
-    onDismiss: () -> Unit
-) {
-    val ext = LocalTeleVaultColors.current
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
-    ) {
-        Surface(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp)
-                .widthIn(max = 520.dp),
-            shape = MaterialTheme.shapes.extraLarge,
-            color = MaterialTheme.colorScheme.surface,
-            tonalElevation = 6.dp,
-            border = BorderStroke(1.dp, ext.cardBorder)
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(18.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.FolderSpecial,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(26.dp)
-                    )
-                    Spacer(Modifier.width(10.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "Add Backup Source",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                        Text(
-                            text = "Choose a phone folder or pick files directly from restricted directories.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = ext.mutedText
-                        )
-                    }
-                    IconButton(
-                        onClick = onDismiss,
-                        modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .testTag("add_source_close_button")
-                    ) {
-                        Icon(Icons.Outlined.Close, contentDescription = "Close add source dialog")
-                    }
-                }
-
-                Surface(
-                    shape = MaterialTheme.shapes.medium,
-                    color = ext.amberBg.copy(alpha = 0.55f),
-                    border = BorderStroke(1.dp, ext.amberBorder)
-                ) {
-                    Text(
-                        text = "Android blocks selecting the top-level Download folder itself for privacy. Select a subfolder inside Download (or tap Create New Folder), or pick files directly below.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = ext.amberText,
-                        modifier = Modifier.padding(10.dp)
-                    )
-                }
-
-                BackupSourceOptionCard(
-                    title = "Choose Phone Folder (SAF)",
-                    subtitle = "Pick Documents, Pictures, DCIM, or a subfolder inside Download. Supports nested folder trees.",
-                    icon = Icons.Outlined.CreateNewFolder,
-                    testTag = "add_source_saf_folder",
-                    onClick = onPickSafFolder
-                )
-
-                BackupSourceOptionCard(
-                    title = "Pick Files from Downloads & Docs",
-                    subtitle = "Select PDFs, documents, archives, or any files directly from Download without folder blocks.",
-                    icon = Icons.Outlined.Description,
-                    testTag = "add_source_pick_documents",
-                    onClick = onPickDocuments
-                )
-
-                BackupSourceOptionCard(
-                    title = "Pick Photos & Videos (Photo Picker)",
-                    subtitle = "Zero-permission system Photo Picker to back up selected albums or recent shots into a folder.",
-                    icon = Icons.Outlined.PhotoLibrary,
-                    testTag = "add_source_pick_media",
-                    onClick = onPickMedia
-                )
-            }
-        }
-    }
-}
-
-@Composable
-fun FolderAccessRecoveryDialog(
-    folder: BackupFolderSource?,
-    isCancelledPrompt: Boolean,
-    onRetrySafFolder: () -> Unit,
-    onPickDocumentsFallback: () -> Unit,
-    onPickMediaFallback: () -> Unit,
-    onRemoveFolder: (() -> Unit)? = null,
-    onDismiss: () -> Unit
-) {
-    val ext = LocalTeleVaultColors.current
-    val heading = when {
-        folder != null -> "Restore Access to \"${folder.name}\""
-        isCancelledPrompt -> "Can't Use That Folder?"
-        else -> "Folder Access Needed"
-    }
-    val explanation = when {
-        folder != null -> folder.lastError
-            ?: "Permission for \"${folder.name}\" was revoked or blocked by Android Scoped Storage. Re-select a subfolder or pick files directly to keep its backup schedule."
-        else -> "Android 11+ prevents apps from using the top-level Download folder or storage root (\"Can't use this folder\"). You can pick any subfolder inside Download, open Documents/Pictures, or select files directly."
-    }
-
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
-    ) {
-        Surface(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp)
-                .widthIn(max = 520.dp),
-            shape = MaterialTheme.shapes.extraLarge,
-            color = MaterialTheme.colorScheme.surface,
-            tonalElevation = 6.dp,
-            border = BorderStroke(1.dp, ext.amberBorder)
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(18.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.WarningAmber,
-                        contentDescription = null,
-                        tint = ext.amberText,
-                        modifier = Modifier.size(26.dp)
-                    )
-                    Spacer(Modifier.width(10.dp))
-                    Text(
-                        text = heading,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.weight(1f)
-                    )
-                    IconButton(
-                        onClick = onDismiss,
-                        modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .testTag("recovery_close_button")
-                    ) {
-                        Icon(Icons.Outlined.Close, contentDescription = "Close folder recovery")
-                    }
-                }
-
-                Text(
-                    text = explanation,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = ext.mutedText
-                )
-
-                BackupSourceOptionCard(
-                    title = if (folder != null) "Re-select Subfolder or Allowed Folder" else "Choose Subfolder or Documents",
-                    subtitle = "Opens Android folder picker at Documents. Inside Download, tap a subfolder or Create New Folder.",
-                    icon = Icons.Outlined.CreateNewFolder,
-                    testTag = "recovery_retry_saf_button",
-                    onClick = onRetrySafFolder
-                )
-
-                BackupSourceOptionCard(
-                    title = "Pick Files Directly from Downloads",
-                    subtitle = "Bypass Android's Download folder restriction by picking files directly into a mirrored folder.",
-                    icon = Icons.Outlined.Description,
-                    testTag = "recovery_pick_docs_button",
-                    onClick = onPickDocumentsFallback
-                )
-
-                BackupSourceOptionCard(
-                    title = "Pick Photos & Videos",
-                    subtitle = "Choose photos and videos directly via Android Photo Picker.",
-                    icon = Icons.Outlined.PhotoLibrary,
-                    testTag = "recovery_pick_media_button",
-                    onClick = onPickMediaFallback
-                )
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    if (onRemoveFolder != null) {
-                        TextButton(
-                            onClick = onRemoveFolder,
-                            modifier = Modifier
-                                .minimumInteractiveComponentSize()
-                                .testTag("recovery_remove_folder_button")
-                        ) {
-                            Text("Remove Folder", color = MaterialTheme.colorScheme.error)
-                        }
-                        Spacer(Modifier.width(8.dp))
-                    }
-                    TextButton(
-                        onClick = onDismiss,
-                        modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .testTag("recovery_dismiss_button")
-                    ) {
-                        Text("Close")
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun BackupSourceOptionCard(
-    title: String,
-    subtitle: String,
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    testTag: String,
-    onClick: () -> Unit
-) {
-    val ext = LocalTeleVaultColors.current
-    Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = 56.dp)
-            .clickable(onClick = onClick)
-            .testTag(testTag),
-        shape = MaterialTheme.shapes.medium,
-        color = ext.subtleSurface,
-        border = BorderStroke(1.dp, ext.cardBorder)
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(22.dp)
-            )
-            Spacer(Modifier.width(12.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = ext.mutedText
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun BackupTypeFilterChip(
-    selected: Boolean,
-    enabled: Boolean,
-    label: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val ext = LocalTeleVaultColors.current
-    FilterChip(
-        selected = selected,
-        enabled = enabled,
-        onClick = onClick,
-        leadingIcon = if (selected) {
-            {
-                Icon(
-                    imageVector = Icons.Filled.Check,
-                    contentDescription = null,
-                    modifier = Modifier.size(16.dp)
-                )
-            }
-        } else {
-            null
-        },
-        label = {
-            Text(
-                text = label,
-                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                maxLines = 1,
-                softWrap = false
-            )
-        },
-        colors = FilterChipDefaults.filterChipColors(
-            containerColor = ext.subtleSurface,
-            labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
-            selectedContainerColor = Sky700,
-            selectedLabelColor = PureWhite,
-            selectedLeadingIconColor = PureWhite
-        ),
-        border = FilterChipDefaults.filterChipBorder(
-            enabled = enabled,
-            selected = selected,
-            borderColor = ext.cardBorder,
-            selectedBorderColor = Sky500,
-            selectedBorderWidth = 1.5.dp
-        ),
-        modifier = modifier
-    )
 }

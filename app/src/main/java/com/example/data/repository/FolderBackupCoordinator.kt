@@ -23,7 +23,6 @@ import com.example.data.model.FolderBackupStats
 import com.example.data.model.FolderBackupStatus
 import com.example.data.model.FolderFilterSettings
 import com.example.data.model.FolderScanState
-import com.example.data.model.FolderSourceKind
 import com.example.data.model.MediaCategory
 import com.example.data.model.SortOption
 import com.example.data.scanner.DiscoveredPhoneFile
@@ -86,11 +85,7 @@ class FolderBackupCoordinator(
 
     suspend fun getCurrentBackupConfig(): FolderBackupConfig = prefs.backupConfig.first()
 
-    suspend fun registerSafBackupFolder(
-        treeUri: Uri,
-        initialFilters: FolderFilterSettings? = null,
-        replaceFolderUri: String? = null
-    ): FolderBackupConfig = withContext(Dispatchers.IO) {
+    suspend fun registerSafBackupFolder(treeUri: Uri): FolderBackupConfig = withContext(Dispatchers.IO) {
         val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION
         runCatchingNonCancel {
             context.contentResolver.takePersistableUriPermission(treeUri, flags)
@@ -99,49 +94,22 @@ class FolderBackupCoordinator(
         val doc = DocumentFile.fromTreeUri(context, treeUri)
         val displayName = doc?.name?.takeIf { it.isNotBlank() } ?: "Phone Folder"
 
-        if (replaceFolderUri != null && replaceFolderUri != uriStr) {
-            releaseBackupFolderArtifacts(replaceFolderUri)
-        }
-
         val updated = prefs.updateBackupConfig { current ->
-            val replacedTarget = replaceFolderUri?.let { oldUri ->
-                current.folders.firstOrNull { it.uriString == oldUri }
-            }
             val existing = current.folders.firstOrNull { it.uriString == uriStr }
-            val resolvedFilters = initialFilters
-                ?: replacedTarget?.filters
-                ?: existing?.filters
-                ?: current.defaultFilters()
-            val resolvedSelected = replacedTarget?.selected ?: existing?.selected ?: true
-
-            val cleanedFolders = if (replaceFolderUri != null && replaceFolderUri != uriStr) {
-                current.folders.filterNot { it.uriString == replaceFolderUri }
-            } else {
-                current.folders
-            }
-
-            val nextFolders = if (cleanedFolders.any { it.uriString == uriStr }) {
-                cleanedFolders.map { folder ->
+            val nextFolders = if (existing != null) {
+                current.folders.map { folder ->
                     if (folder.uriString == uriStr) {
-                        folder.copy(
-                            name = displayName,
-                            selected = resolvedSelected,
-                            sourceKind = FolderSourceKind.SAF_TREE,
-                            filters = resolvedFilters,
-                            hasPermission = true,
-                            lastError = null
-                        )
+                        folder.copy(name = displayName, selected = true, hasPermission = true)
                     } else {
                         folder
                     }
                 }
             } else {
-                cleanedFolders + BackupFolderSource(
+                current.folders + BackupFolderSource(
                     uriString = uriStr,
                     name = displayName,
-                    selected = resolvedSelected,
-                    sourceKind = FolderSourceKind.SAF_TREE,
-                    filters = resolvedFilters,
+                    selected = true,
+                    filters = current.defaultFilters(),
                     hasPermission = true,
                     scanState = FolderScanState.SCANNING
                 )
@@ -151,203 +119,18 @@ class FolderBackupCoordinator(
         scanSingleAndPersist(updated, uriStr)
     }
 
-    suspend fun registerPickedFilesBackupFolder(
-        folderName: String,
-        uris: List<Uri>,
-        filters: FolderFilterSettings,
-        replaceFolderUri: String? = null
-    ): FolderBackupConfig = withContext(Dispatchers.IO) {
-        val cleanName = folderName.trim().ifBlank { "Downloads & Docs" }
-        val slug = cleanName.lowercase()
-            .replace(Regex("[^a-z0-9]+"), "_")
-            .trim('_')
-            .take(32)
-            .ifBlank { "collection_${System.currentTimeMillis()}" }
-
-        val collectionUri = if (!replaceFolderUri.isNullOrBlank() && RecursiveSafScanner.isPickedCollectionUri(replaceFolderUri)) {
-            replaceFolderUri
-        } else {
-            "picked://$slug"
-        }
-        val stagingKey = collectionUri.removePrefix("picked://").replace(Regex("[^a-zA-Z0-9._-]"), "_")
-
-        if (!replaceFolderUri.isNullOrBlank() && replaceFolderUri != collectionUri) {
-            releaseBackupFolderArtifacts(replaceFolderUri)
-        }
-
-        val scanStart = System.currentTimeMillis()
-        val now = scanStart
-        val backedUp = prefs.backedUpSignatures.first()
-        val persistedSet = context.contentResolver.persistedUriPermissions
-            .filter { it.isReadPermission }
-            .map { it.uri.toString() }
-            .toMutableSet()
-
-        val newlyDiscovered = mutableListOf<DiscoveredPhoneFile>()
-        for (rawUri in uris) {
-            val takeGranted = runCatchingNonCancel {
-                context.contentResolver.takePersistableUriPermission(
-                    rawUri,
-                    Intent.FLAG_GRANT_READ_URI_PERMISSION
-                )
-                persistedSet.add(rawUri.toString())
-                true
-            }.getOrDefault(false)
-
-            val hasPersisted = rawUri.scheme == "file" || takeGranted || rawUri.toString() in persistedSet
-            val inspectedOriginal = RecursiveSafScanner.inspectSingleUri(
-                context = context,
-                folderUriString = collectionUri,
-                folderName = cleanName,
-                uri = rawUri
-            ) ?: continue
-
-            val effectiveUri = if (hasPersisted && RecursiveSafScanner.canReadUri(context, rawUri.toString())) {
-                rawUri
-            } else {
-                stageUriIntoAppFiles(rawUri, stagingKey, inspectedOriginal.fileName) ?: rawUri
-            }
-
-            val finalFile = if (effectiveUri == rawUri) {
-                inspectedOriginal
-            } else {
-                inspectedOriginal.copy(itemUriString = effectiveUri.toString())
-            }
-            newlyDiscovered += finalFile
-        }
-
-        val existingStored = if (replaceFolderUri == collectionUri) {
-            emptyList()
-        } else {
-            dao.getAllScannedFilesForFolder(collectionUri)
-                .filter { RecursiveSafScanner.canReadUri(context, it.itemUriString) }
-                .map { entity ->
-                    DiscoveredPhoneFile(
-                        signature = entity.signature,
-                        folderUriString = collectionUri,
-                        folderName = cleanName,
-                        relativeSubpath = entity.relativeSubpath,
-                        itemUriString = entity.itemUriString,
-                        fileName = entity.fileName,
-                        mimeType = entity.mimeType,
-                        category = runCatchingNonCancel { MediaCategory.valueOf(entity.category) }
-                            .getOrDefault(FileClassifier.classify(entity.mimeType, entity.fileName)),
-                        fileSize = entity.fileSize,
-                        lastModified = entity.lastModified
-                    )
-                }
-        }
-
-        val mergedMap = linkedMapOf<String, DiscoveredPhoneFile>()
-        for (item in existingStored) {
-            mergedMap[item.signature] = item
-        }
-        for (item in newlyDiscovered) {
-            mergedMap[item.signature] = item
-        }
-        val mergedFiles = mergedMap.values.toList()
-
-        val cfgWithFolder = prefs.updateBackupConfig { current ->
-            val cleaned = if (!replaceFolderUri.isNullOrBlank() && replaceFolderUri != collectionUri) {
-                current.folders.filterNot { it.uriString == replaceFolderUri }
-            } else {
-                current.folders
-            }
-            val existing = cleaned.firstOrNull { it.uriString == collectionUri }
-            val nextFolders = if (existing != null) {
-                cleaned.map { folder ->
-                    if (folder.uriString == collectionUri) {
-                        folder.copy(
-                            name = cleanName,
-                            selected = true,
-                            sourceKind = FolderSourceKind.PICKED_FILES,
-                            filters = filters,
-                            hasPermission = true,
-                            scanState = FolderScanState.READY,
-                            lastError = null
-                        )
-                    } else folder
-                }
-            } else {
-                cleaned + BackupFolderSource(
-                    uriString = collectionUri,
-                    name = cleanName,
-                    selected = true,
-                    sourceKind = FolderSourceKind.PICKED_FILES,
-                    filters = filters,
-                    hasPermission = true,
-                    scanState = FolderScanState.READY,
-                    lastError = null
-                )
-            }
-            current.copy(folders = nextFolders)
-        }
-
-        val targetFolder = cfgWithFolder.folders.first { it.uriString == collectionUri }
-        persistScannedResult(targetFolder, cleanName, mergedFiles, scanStart, now, backedUp)
-        val updatedSource = buildUpdatedFolderSource(
-            folder = targetFolder,
-            discovered = mergedFiles,
-            backedUpSignatures = backedUp
-        )
-
-        prefs.updateBackupConfig { latest ->
-            val next = latest.folders.map {
-                if (it.uriString == collectionUri) updatedSource else it
-            }
-            latest.copy(
-                folders = next,
-                lastFolderStats = next.toFolderStatsList()
+    suspend fun removeBackupFolder(uriString: String): FolderBackupConfig = withContext(Dispatchers.IO) {
+        runCatchingNonCancel {
+            context.contentResolver.releasePersistableUriPermission(
+                Uri.parse(uriString),
+                Intent.FLAG_GRANT_READ_URI_PERMISSION
             )
-        }
-    }
-
-    private fun stageUriIntoAppFiles(sourceUri: Uri, stagingKey: String, fileName: String): Uri? {
-        return runCatchingNonCancel {
-            val stagingRoot = java.io.File(context.filesDir, "backup_staging/$stagingKey")
-            stagingRoot.mkdirs()
-            val safeName = fileName.replace(Regex("[^a-zA-Z0-9._-]"), "_")
-            val dest = java.io.File(stagingRoot, "${UUID.randomUUID().toString().take(8)}_$safeName")
-            context.contentResolver.openInputStream(sourceUri)?.use { input ->
-                java.io.FileOutputStream(dest).use { output ->
-                    input.copyTo(output, bufferSize = 64 * 1024)
-                }
-            } ?: return@runCatchingNonCancel null
-            if (dest.length() <= 0L) {
-                dest.delete()
-                return@runCatchingNonCancel null
-            }
-            Uri.fromFile(dest)
-        }.getOrNull()
-    }
-
-    private suspend fun releaseBackupFolderArtifacts(uriString: String) {
-        if (!RecursiveSafScanner.isPickedCollectionUri(uriString)) {
-            runCatchingNonCancel {
-                context.contentResolver.releasePersistableUriPermission(
-                    Uri.parse(uriString),
-                    Intent.FLAG_GRANT_READ_URI_PERMISSION
-                )
-            }
-        } else {
-            val stagingKey = uriString.removePrefix("picked://").replace(Regex("[^a-zA-Z0-9._-]"), "_")
-            runCatchingNonCancel {
-                java.io.File(context.filesDir, "backup_staging/$stagingKey").deleteRecursively()
-            }
         }
         dao.clearScannedFilesForFolder(uriString)
         dao.deleteQueueForFolder(uriString)
         prefs.clearFailedBackupItems(uriString)
-    }
-
-    suspend fun removeBackupFolder(uriString: String): FolderBackupConfig = withContext(Dispatchers.IO) {
-        releaseBackupFolderArtifacts(uriString)
         prefs.updateBackupConfig { current ->
-            val nextFolders = current.folders.filterNot { it.uriString == uriString }
-            current.copy(
-                folders = nextFolders,
-                lastFolderStats = nextFolders.toFolderStatsList()
-            )
+            current.copy(folders = current.folders.filterNot { it.uriString == uriString })
         }
     }
 
@@ -505,36 +288,30 @@ class FolderBackupCoordinator(
 
             val allowed = folder.filters.allowedCategories()
             val scanStart = System.currentTimeMillis()
-            val result = if (folder.sourceKind == FolderSourceKind.PICKED_FILES ||
-                RecursiveSafScanner.isPickedCollectionUri(folder.uriString)
-            ) {
-                scanPickedCollectionFolder(folder, allowed)
-            } else {
-                RecursiveSafScanner.scanFolder(
-                    context = context,
-                    folderUriString = folder.uriString,
-                    folderNameHint = folder.name,
-                    allowedCategories = allowed,
-                    shouldCancel = { cancelRequested.get() },
-                    onProgress = { subpath, count, folderMatching, currentFile ->
-                        publishAndEmit(
-                            FolderBackupStatus(
-                                running = false,
-                                scanning = true,
-                                currentFolder = folder.name,
-                                currentSubfolder = subpath.takeIf { it.isNotBlank() },
-                                currentFile = currentFile,
-                                foldersScanned = index,
-                                totalFolders = config.folders.size,
-                                discoveredCount = totalDiscovered + count,
-                                matchingCount = totalMatching + folderMatching,
-                                message = "Scanning ${folder.name} ($folderMatching matching · $count files)..."
-                            ),
-                            onProgress
-                        )
-                    }
-                )
-            }
+            val result = RecursiveSafScanner.scanFolder(
+                context = context,
+                folderUriString = folder.uriString,
+                folderNameHint = folder.name,
+                allowedCategories = allowed,
+                shouldCancel = { cancelRequested.get() },
+                onProgress = { subpath, count, folderMatching, currentFile ->
+                    publishAndEmit(
+                        FolderBackupStatus(
+                            running = false,
+                            scanning = true,
+                            currentFolder = folder.name,
+                            currentSubfolder = subpath.takeIf { it.isNotBlank() },
+                            currentFile = currentFile,
+                            foldersScanned = index,
+                            totalFolders = config.folders.size,
+                            discoveredCount = totalDiscovered + count,
+                            matchingCount = totalMatching + folderMatching,
+                            message = "Scanning ${folder.name} ($folderMatching matching · $count files)..."
+                        ),
+                        onProgress
+                    )
+                }
+            )
 
             if (!result.hasPermission) {
                 updatedFolders += folder.copy(
@@ -878,7 +655,6 @@ class FolderBackupCoordinator(
                 )
                 prefs.addBackedUpSignature(item.signature)
                 prefs.removeFailedBackupItem(item.signature)
-                cleanupStagedCopyIfOwned(item.itemUriString)
                 uploadedCount++
                 completed++
                 completedFolderNames += item.folderName
@@ -1314,71 +1090,10 @@ class FolderBackupCoordinator(
         }
     }
 
-    private suspend fun scanPickedCollectionFolder(
-        folder: BackupFolderSource,
-        allowedCategories: Set<MediaCategory>
-    ): com.example.data.scanner.RecursiveScanResult {
-        val stored = dao.getAllScannedFilesForFolder(folder.uriString)
-        if (stored.isEmpty()) {
-            return com.example.data.scanner.RecursiveScanResult(
-                folderUriString = folder.uriString,
-                folderName = folder.name,
-                hasPermission = true,
-                files = emptyList()
-            )
-        }
-        val readable = stored.filter { entity ->
-            RecursiveSafScanner.canReadUri(context, entity.itemUriString)
-        }
-        if (readable.isEmpty()) {
-            return com.example.data.scanner.RecursiveScanResult(
-                folderUriString = folder.uriString,
-                folderName = folder.name,
-                hasPermission = false,
-                files = emptyList(),
-                error = "Access to picked files expired. Tap Re-grant to pick files again."
-            )
-        }
-        val files = readable.map { entity ->
-            DiscoveredPhoneFile(
-                signature = entity.signature,
-                folderUriString = folder.uriString,
-                folderName = folder.name,
-                relativeSubpath = entity.relativeSubpath,
-                itemUriString = entity.itemUriString,
-                fileName = entity.fileName,
-                mimeType = entity.mimeType,
-                category = runCatchingNonCancel { MediaCategory.valueOf(entity.category) }
-                    .getOrDefault(FileClassifier.classify(entity.mimeType, entity.fileName)),
-                fileSize = entity.fileSize,
-                lastModified = entity.lastModified
-            )
-        }
-        return com.example.data.scanner.RecursiveScanResult(
-            folderUriString = folder.uriString,
-            folderName = folder.name,
-            hasPermission = true,
-            files = files
-        )
-    }
-
-    private fun cleanupStagedCopyIfOwned(itemUriString: String) {
-        if (!itemUriString.startsWith("file://")) return
-        runCatchingNonCancel {
-            val parsed = Uri.parse(itemUriString)
-            val path = parsed.path ?: return@runCatchingNonCancel
-            val stagingRootPath = java.io.File(context.filesDir, "backup_staging").absolutePath
-            if (path.startsWith(stagingRootPath)) {
-                java.io.File(path).delete()
-            }
-        }
-    }
-
     private fun List<BackupFolderSource>.toFolderStatsList(): List<FolderBackupStats> = map {
         FolderBackupStats(
             folderUriString = it.uriString,
             folderName = it.name,
-            sourceKind = it.sourceKind,
             scannedCount = it.totalCount,
             matchingCount = it.matchingCount,
             uploadedCount = it.uploadedCount,

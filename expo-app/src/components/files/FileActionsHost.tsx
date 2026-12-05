@@ -23,12 +23,7 @@ import { useDriveStore } from '../../stores/driveStore';
 import { useAuthStore } from '../../stores/authStore';
 import type { VaultFile } from '../../types/domain';
 import { classifyMimeType, formatBytes } from '../../utils/formatters';
-import { getCachedFilePath, getExistingCachedFileUri } from '../../services/cache/lruCache';
-import {
-  downloadFileFromChannel,
-  saveLocalMediaToGallery,
-  shareLocalFile,
-} from '../../services/telegram/telegramDownload';
+import { saveLocalMediaToGallery, shareLocalFile } from '../../services/telegram/telegramDownload';
 
 export type FileActionStage = 'menu' | 'edit' | 'info' | 'move' | 'rename' | 'delete' | null;
 
@@ -41,7 +36,7 @@ interface FileActionsHostProps {
   onOpen?: (file: VaultFile) => void;
   /** Adds a "Select" row (enters multi-select with this file ticked). */
   onSelect?: (file: VaultFile) => void;
-  /** Downloaded copy of the file, when available. Enables instant Share / Save to gallery. */
+  /** Downloaded copy of the file, when available. Enables Share / Save to gallery. */
   localUri?: string | null;
   onRedownload?: () => void;
 }
@@ -71,7 +66,6 @@ export function FileActionsHost({
   const renameFile = useDriveStore((s) => s.renameFile);
   const updateObjectMetadata = useDriveStore((s) => s.updateObjectMetadata);
   const [message, setMessage] = useState<string | null>(null);
-  const [busyAction, setBusyAction] = useState(false);
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
 
   useEffect(
@@ -91,73 +85,19 @@ export function FileActionsHost({
 
   const close = useCallback(() => {
     setMessage(null);
-    setBusyAction(false);
     onStageChange(null);
   }, [onStageChange]);
-
-  const resolveLocalFileUri = useCallback(async (): Promise<string> => {
-    if (!file) throw new Error('File unavailable.');
-    if (localUri) return localUri;
-    const cached = await getExistingCachedFileUri(file.id, file.file_name);
-    if (cached) return cached;
-    if (!channel || !file.telegram_message_id) {
-      throw new Error('Connect your Telegram channel to download this file.');
-    }
-    const dest = await getCachedFilePath(file.id, file.file_name);
-    await downloadFileFromChannel({
-      channel,
-      telegramMessageId: file.telegram_message_id,
-      destinationUri: dest,
-    });
-    return dest;
-  }, [channel, file, localUri]);
 
   if (!file) return null;
 
   const isHeld = Boolean(file.temporaryHold);
   const kind = classifyMimeType(file.mime_type, file.file_name);
-  const isMedia = kind === 'image' || kind === 'video';
-  const canFetchOrCached = Boolean(localUri) || Boolean(channel && file.telegram_message_id);
+  const canExport = Boolean(localUri) && (kind === 'image' || kind === 'video');
 
   const toggleHold = () => {
     if (!channel) return;
     void updateObjectMetadata(channel, file.id, { temporaryHold: !isHeld });
     close();
-  };
-
-  const handleShareAction = async () => {
-    if (busyAction) return;
-    setBusyAction(true);
-    setMessage('Preparing file to share...');
-    try {
-      const uri = await resolveLocalFileUri();
-      close();
-      await shareLocalFile(uri, file.mime_type);
-    } catch (err) {
-      setMessage((err as { message?: string })?.message || 'Could not share file.');
-    } finally {
-      setBusyAction(false);
-    }
-  };
-
-  const handleDownloadAction = async () => {
-    if (busyAction) return;
-    setBusyAction(true);
-    setMessage('Downloading file...');
-    try {
-      const uri = await resolveLocalFileUri();
-      if (isMedia) {
-        await saveLocalMediaToGallery(uri);
-        setMessage('Saved to your device gallery.');
-      } else {
-        close();
-        await shareLocalFile(uri, file.mime_type);
-      }
-    } catch (err) {
-      setMessage((err as { message?: string })?.message || 'Could not download file.');
-    } finally {
-      setBusyAction(false);
-    }
   };
 
   const deleteAction: SheetAction = {
@@ -173,25 +113,11 @@ export function FileActionsHost({
 
   const menuActions: SheetAction[] = [
     ...(onOpen
-      ? [{ key: 'open', label: 'Open & Preview', Icon: ExternalLink, onPress: () => { close(); onOpen(file); } }]
+      ? [{ key: 'open', label: 'Open', Icon: ExternalLink, onPress: () => { close(); onOpen(file); } }]
       : []),
-    { key: 'info', label: 'Details & Info', Icon: Info, onPress: () => goTo('info') },
+    { key: 'info', label: 'Details', Icon: Info, onPress: () => goTo('info') },
     { key: 'move', label: 'Move to…', Icon: FolderInput, onPress: () => goTo('move') },
     { key: 'rename', label: 'Rename', Icon: Edit3, onPress: () => goTo('rename') },
-    {
-      key: 'share',
-      label: 'Share',
-      Icon: Share2,
-      disabled: !canFetchOrCached || busyAction,
-      onPress: () => void handleShareAction(),
-    },
-    {
-      key: 'download',
-      label: isMedia ? 'Download to Gallery' : 'Download / Export',
-      Icon: isMedia ? ImageDown : Download,
-      disabled: !canFetchOrCached || busyAction,
-      onPress: () => void handleDownloadAction(),
-    },
     {
       key: 'hold',
       label: isHeld ? 'Release Temporary Hold' : 'Apply Temporary Hold',
@@ -246,17 +172,34 @@ export function FileActionsHost({
       key: 'share',
       label: 'Share',
       Icon: Share2,
-      disabled: !canFetchOrCached || busyAction,
+      disabled: !localUri,
+      hint: localUri ? undefined : 'Available once the file has finished loading',
       separated: true,
-      onPress: () => void handleShareAction(),
+      onPress: () => {
+        if (localUri) void shareLocalFile(localUri, file.mime_type);
+        close();
+      },
     },
-    {
-      key: 'save',
-      label: isMedia ? 'Save copy to device gallery' : 'Download / Export',
-      Icon: isMedia ? ImageDown : Download,
-      disabled: !canFetchOrCached || busyAction,
-      onPress: () => void handleDownloadAction(),
-    },
+    ...(kind === 'image' || kind === 'video'
+      ? [
+          {
+            key: 'save',
+            label: 'Save copy to device gallery',
+            Icon: ImageDown,
+            disabled: !canExport,
+            hint: canExport ? undefined : 'Available once the file has finished loading',
+            onPress: async () => {
+              if (!localUri) return;
+              try {
+                await saveLocalMediaToGallery(localUri);
+                setMessage('Saved to your gallery.');
+              } catch (err) {
+                setMessage((err as { message?: string })?.message || 'Could not save to gallery.');
+              }
+            },
+          } satisfies SheetAction,
+        ]
+      : []),
     ...(onRedownload
       ? [
           {

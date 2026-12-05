@@ -88,15 +88,6 @@ android {
 secrets {
     propertiesFileName = ".env"
     defaultPropertiesFileName = ".env.example"
-    ignoreList.addAll(
-        listOf(
-            "ALLOWED_ORIGINS",
-            "EXPO_PUBLIC_*",
-            "RATE_LIMIT_*",
-            "TRUST_PROXY_HOPS",
-            "TELEGRAM_API_*"
-        )
-    )
 }
 
 dependencies {

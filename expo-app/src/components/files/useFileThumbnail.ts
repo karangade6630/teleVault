@@ -5,8 +5,6 @@ import { useAuthStore } from '../../stores/authStore';
 import { useDriveStore } from '../../stores/driveStore';
 import { getExistingInlineThumbnailUri } from '../../services/thumbnails/thumbnailService';
 
-const attemptedInlineIds = new Set<string>();
-
 /**
  * Thumbnail for a file row/tile. Uses narrow store selectors so a row does NOT re-render every time
  * unrelated state (upload progress, sync notices...) changes.
@@ -23,7 +21,7 @@ export function useFileThumbnail(file: VaultFile): string | null {
       setThumbUri(file.thumbnail_path);
       return;
     }
-    if (kind !== 'image' && kind !== 'video' && kind !== 'document') {
+    if (kind !== 'image' && kind !== 'video') {
       setThumbUri(null);
       return;
     }
@@ -31,13 +29,7 @@ export function useFileThumbnail(file: VaultFile): string | null {
     void (async () => {
       const existing = await getExistingInlineThumbnailUri(file.id);
       if (mounted && existing) setThumbUri(existing);
-      if (
-        mounted &&
-        channel &&
-        (!existing || existing.endsWith('_inline.jpg')) &&
-        !attemptedInlineIds.has(file.id)
-      ) {
-        attemptedInlineIds.add(file.id);
+      if (mounted && channel && (!existing || existing.endsWith('_inline.jpg'))) {
         const fetched = await ensureFileThumbnail(channel, file);
         if (mounted && fetched) setThumbUri(fetched);
       }

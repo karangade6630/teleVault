@@ -16,7 +16,7 @@ import {
 const THUMB_DIR = `${FileSystem.cacheDirectory ?? ''}televault_thumbs/`;
 const MAX_UPLOAD_THUMB_BYTES = 20 * 1024;
 const BATCH_COALESCE_MS = 60;
-const BATCH_GET_MESSAGES_LIMIT = 50;
+const BATCH_GET_MESSAGES_LIMIT = 25;
 const THUMB_DOWNLOAD_CONCURRENCY = 4;
 
 type ThumbPhotoSizeLike = {

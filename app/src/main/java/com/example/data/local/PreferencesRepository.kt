@@ -9,7 +9,6 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.example.data.model.FailedBackupItem
-import com.example.data.model.FilesViewMode
 import com.example.data.model.FolderBackupConfig
 import com.example.data.model.TelegramChannelConfig
 import com.example.data.model.ThemePreference
@@ -52,17 +51,11 @@ class PreferencesRepository(private val context: Context) {
         val AUTH_DIRECT_ENABLED = booleanPreferencesKey("auth_direct_enabled")
         val AUTH_DIRECT_API_ID = stringPreferencesKey("auth_direct_api_id")
         val AUTH_DIRECT_API_HASH = stringPreferencesKey("auth_direct_api_hash")
-        val FILES_VIEW_MODE = stringPreferencesKey("files_view_mode")
     }
 
     val themePreference: Flow<ThemePreference> = context.vaultDataStore.data.map { prefs ->
         val raw = prefs[Keys.THEME_MODE] ?: ThemePreference.SYSTEM.name
         runCatchingNonCancel { ThemePreference.valueOf(raw) }.getOrDefault(ThemePreference.SYSTEM)
-    }
-
-    val filesViewMode: Flow<FilesViewMode> = context.vaultDataStore.data.map { prefs ->
-        val raw = prefs[Keys.FILES_VIEW_MODE] ?: FilesViewMode.LIST.name
-        runCatchingNonCancel { FilesViewMode.valueOf(raw) }.getOrDefault(FilesViewMode.LIST)
     }
 
     val channelConfig: Flow<TelegramChannelConfig> = context.vaultDataStore.data.map { prefs ->
@@ -136,10 +129,6 @@ class PreferencesRepository(private val context: Context) {
 
     suspend fun setThemePreference(mode: ThemePreference) {
         context.vaultDataStore.edit { it[Keys.THEME_MODE] = mode.name }
-    }
-
-    suspend fun setFilesViewMode(mode: FilesViewMode) {
-        context.vaultDataStore.edit { it[Keys.FILES_VIEW_MODE] = mode.name }
     }
 
     suspend fun saveChannelConfig(config: TelegramChannelConfig) {

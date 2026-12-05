@@ -77,30 +77,35 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.example.data.local.VaultFileEntity
+import com.example.data.local.VaultFolderEntity
+import com.example.data.model.MediaCategory
 import com.example.data.model.VaultFormatters
 import com.example.ui.components.DeleteFileConfirmationDialog
-import com.example.ui.components.FileMetadataSheet
 import com.example.ui.components.FolderPickerDialog
 import com.example.ui.components.RenameFileDialog
 import com.example.ui.viewmodel.VaultUiState
+import com.example.util.runCatchingNonCancel
 import kotlinx.coroutines.launch
+import kotlinx.serialization.json.Json
 import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun FullScreenGalleryScreen(
     startFileId: String,
-    images: List<VaultFileEntity>,
-    isLoading: Boolean,
+    folderId: String?,
+    fromSearch: Boolean,
     state: VaultUiState,
     onBack: () -> Unit,
     onEnsureDownloaded: suspend (String) -> Result<File>,
@@ -116,8 +121,27 @@ fun FullScreenGalleryScreen(
     onSoftDelete: (String, () -> Unit) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    LaunchedEffect(isLoading, images.isEmpty()) {
-        if (!isLoading && images.isEmpty()) {
+    val images = remember(state.files, folderId, fromSearch, state.searchQuery, state.searchCategory) {
+        val base = when {
+            folderId != null -> state.files.filter { it.folderId == folderId }
+            fromSearch -> {
+                val q = state.searchQuery.trim().lowercase(Locale.US)
+                state.files.filter { file ->
+                    val matchesQuery = q.isEmpty() ||
+                        file.fileName.lowercase(Locale.US).contains(q) ||
+                        file.mimeType.lowercase(Locale.US).contains(q)
+                    val matchesCat = state.searchCategory == MediaCategory.ALL ||
+                        VaultFormatters.classifyMimeType(file.mimeType, file.fileName) == state.searchCategory
+                    matchesQuery && matchesCat
+                }
+            }
+            else -> state.files
+        }
+        base.filter { VaultFormatters.classifyMimeType(it.mimeType, it.fileName) == MediaCategory.IMAGE }
+    }
+
+    LaunchedEffect(images.isEmpty()) {
+        if (images.isEmpty()) {
             onBack()
         }
     }
@@ -130,44 +154,15 @@ fun FullScreenGalleryScreen(
             contentAlignment = Alignment.Center
         ) {
             CircularProgressIndicator(color = Color.White)
-            IconButton(
-                onClick = onBack,
-                modifier = Modifier
-                    .align(Alignment.TopStart)
-                    .windowInsetsPadding(WindowInsets.statusBars)
-                    .padding(8.dp)
-                    .minimumInteractiveComponentSize()
-            ) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
-                    contentDescription = "Back",
-                    tint = Color.White
-                )
-            }
         }
         return
     }
 
-    val targetIndex = remember(startFileId, images) {
-        images.indexOfFirst { it.id == startFileId }
+    val initialIndex = remember(startFileId, images) {
+        images.indexOfFirst { it.id == startFileId }.takeIf { it >= 0 } ?: 0
     }
-    val initialIndex = if (targetIndex >= 0) targetIndex else 0
     val pagerState = rememberPagerState(initialPage = initialIndex, pageCount = { images.size })
     val scope = rememberCoroutineScope()
-    var hasAlignedToStart by remember(startFileId) { mutableStateOf(targetIndex >= 0) }
-
-    LaunchedEffect(startFileId, targetIndex) {
-        if (targetIndex >= 0 && !hasAlignedToStart) {
-            pagerState.scrollToPage(targetIndex)
-            hasAlignedToStart = true
-        }
-    }
-
-    LaunchedEffect(images.size) {
-        if (images.isNotEmpty() && pagerState.currentPage >= images.size) {
-            pagerState.scrollToPage(images.lastIndex)
-        }
-    }
 
     var showChrome by remember { mutableStateOf(true) }
     var isCurrentZoomed by remember { mutableStateOf(false) }
@@ -409,7 +404,7 @@ fun FullScreenGalleryScreen(
     }
 
     if (showInfoSheet) {
-        FileMetadataSheet(
+        GalleryInfoSheet(
             file = currentImage,
             folders = state.folders,
             onOpenFullInspector = {
@@ -545,7 +540,6 @@ private fun GalleryZoomablePage(
     val context = LocalContext.current
     var scale by remember(file.id) { mutableFloatStateOf(1f) }
     var offset by remember(file.id) { mutableStateOf(Offset.Zero) }
-    var containerSize by remember { mutableStateOf(IntSize.Zero) }
 
     LaunchedEffect(isActivePage) {
         if (!isActivePage) {
@@ -561,7 +555,6 @@ private fun GalleryZoomablePage(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .onSizeChanged { containerSize = it }
             .pointerInput(file.id) {
                 detectTapGestures(
                     onTap = { onTap() },
@@ -586,17 +579,7 @@ private fun GalleryZoomablePage(
                             val panChange = event.calculatePan()
                             val nextScale = (scale * zoomChange).coerceIn(1f, 4f)
                             scale = nextScale
-                            if (nextScale > 1.02f) {
-                                val maxX = (containerSize.width * (nextScale - 1f) / 2f).coerceAtLeast(0f)
-                                val maxY = (containerSize.height * (nextScale - 1f) / 2f).coerceAtLeast(0f)
-                                val raw = offset + panChange
-                                offset = Offset(
-                                    x = raw.x.coerceIn(-maxX, maxX),
-                                    y = raw.y.coerceIn(-maxY, maxY)
-                                )
-                            } else {
-                                offset = Offset.Zero
-                            }
+                            offset = if (nextScale > 1.02f) offset + panChange else Offset.Zero
                             if (activePointers >= 2 || nextScale > 1.05f) {
                                 event.changes.forEach { change ->
                                     if (change.positionChanged()) change.consume()
@@ -700,3 +683,90 @@ private fun GalleryBottomAction(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun GalleryInfoSheet(
+    file: VaultFileEntity,
+    folders: List<VaultFolderEntity>,
+    onOpenFullInspector: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val json = remember { Json { ignoreUnknownKeys = true } }
+    val customMeta = remember(file.customMetadataJson) {
+        runCatchingNonCancel { json.decodeFromString<Map<String, String>>(file.customMetadataJson) }
+            .getOrDefault(emptyMap())
+    }
+    val folderName = remember(file.folderId, folders) {
+        folders.find { it.id == file.folderId }?.name ?: "Root Vault"
+    }
+    val fmt = remember { SimpleDateFormat("MMM d, yyyy · h:mm a", Locale.US) }
+
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Text(
+                text = "File Information",
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.SemiBold
+            )
+            HorizontalDivider()
+            MetadataLine("File Name", file.fileName)
+            MetadataLine("Folder", folderName)
+            MetadataLine("Size", "${VaultFormatters.formatBytes(file.fileSize)} (${file.fileSize} bytes)")
+            MetadataLine("Type", file.mimeType)
+            MetadataLine("Uploaded", fmt.format(Date(file.uploadedAt)))
+            if (file.updatedAt > 0L) {
+                MetadataLine("Updated", fmt.format(Date(file.updatedAt)))
+            }
+            MetadataLine(
+                "Sync Status",
+                when {
+                    file.syncState == "UPDATED" && file.telegramMessageId != null -> "Uploaded (Updated version)"
+                    file.telegramMessageId != null -> "Uploaded to private channel"
+                    else -> "Local vault"
+                }
+            )
+            if (file.telegramMessageId != null) {
+                MetadataLine("Telegram Msg ID", "#${file.telegramMessageId}")
+            }
+            MetadataLine("SHA-256", file.checksum)
+            MetadataLine("Temporary Hold", if (file.temporaryHold) "Active (Protected)" else "Inactive")
+            if (file.cacheControl.isNotBlank()) {
+                MetadataLine("Cache-Control", file.cacheControl)
+            }
+            customMeta.forEach { (k, v) ->
+                MetadataLine("Meta · $k", v)
+            }
+            Spacer(Modifier.height(6.dp))
+            ListItem(
+                headlineContent = { Text("Open Metadata Inspector") },
+                leadingContent = { Icon(Icons.Outlined.Tune, contentDescription = null) },
+                modifier = Modifier
+                    .clip(RoundedCornerShape(12.dp))
+                    .clickable(onClick = onOpenFullInspector)
+            )
+        }
+    }
+}
+
+@Composable
+private fun MetadataLine(label: String, value: String) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Text(
+            text = value,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurface
+        )
+    }
+}

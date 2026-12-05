@@ -14,8 +14,6 @@ import { useAuthStore } from '../../stores/authStore';
 import { useDriveStore } from '../../stores/driveStore';
 import { StorageChannelCard } from '../../components/common/StorageChannelCard';
 import { FileListItem } from '../../components/files/FileListItem';
-import { useOpenFile } from '../../components/files/FileCollection';
-import { FileActionsHost, type FileActionStage } from '../../components/files/FileActionsHost';
 import { UploadSourceSheet } from '../../components/common/UploadSourceSheet';
 import { EmptyState } from '../../components/common/EmptyState';
 import { DriveSearchBar } from '../../components/drive/DriveSearchBar';
@@ -27,7 +25,7 @@ import {
   pickVisualMediaAssets,
 } from '../../utils/mediaPickers';
 import { useAppTheme } from '../../theme/tokens';
-import type { MediaCategory, VaultFile } from '../../types/domain';
+import type { MediaCategory } from '../../types/domain';
 
 export default function DashboardScreen() {
   const router = useRouter();
@@ -47,9 +45,6 @@ export default function DashboardScreen() {
   } = useDriveStore();
 
   const [uploadSheetOpen, setUploadSheetOpen] = useState(false);
-  const [actionFile, setActionFile] = useState<VaultFile | null>(null);
-  const [actionStage, setActionStage] = useState<FileActionStage>(null);
-  const openFile = useOpenFile(files);
 
   useEffect(() => {
     void initDrive(Boolean(user?.isPremium));
@@ -260,11 +255,7 @@ export default function DashboardScreen() {
               <FileListItem
                 key={file.id}
                 file={file}
-                onPress={openFile}
-                onMore={(f) => {
-                  setActionFile(f);
-                  setActionStage('menu');
-                }}
+                onPress={(f) => router.push(`/files/${f.id}`)}
               />
             ))}
           </View>
@@ -278,13 +269,6 @@ export default function DashboardScreen() {
         onPickDocuments={handlePickDocuments}
         onPickMedia={handlePickMedia}
         onClose={() => setUploadSheetOpen(false)}
-      />
-
-      <FileActionsHost
-        file={actionFile}
-        stage={actionStage}
-        onStageChange={setActionStage}
-        onOpen={openFile}
       />
     </SafeAreaView>
   );

@@ -1,7 +1,6 @@
 package com.example
 
 import android.content.Context
-import android.net.Uri
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import androidx.room.Room
@@ -16,12 +15,9 @@ import com.example.data.model.BackupQueueStatus
 import com.example.data.model.FolderBackupConfig
 import com.example.data.model.FolderFilterSettings
 import com.example.data.model.FolderScanState
-import com.example.data.model.FolderSourceKind
 import com.example.data.model.MediaCategory
 import com.example.data.repository.FolderBackupCoordinator
 import com.example.data.repository.WaitingForNetworkException
-import com.example.data.scanner.RecursiveSafScanner
-import java.io.File
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.After
@@ -323,72 +319,5 @@ class FolderBackupFlowTest {
         val result = coordinator.runSelectedFoldersBackup()
         assertEquals(0, result.uploadedCount)
         assertEquals("No selected media found.", result.lastError)
-    }
-
-    @Test
-    fun pickedFilesCollectionReplacesRevokedSafFolderAndScansCleanly() = runTest {
-        val dao = db.vaultDao()
-        val revokedSafUri = "content://com.android.externalstorage.documents/tree/primary%3ADownload"
-        prefs.saveBackupConfig(
-            FolderBackupConfig(
-                folders = listOf(
-                    BackupFolderSource(
-                        uriString = revokedSafUri,
-                        name = "Download",
-                        selected = true,
-                        sourceKind = FolderSourceKind.SAF_TREE,
-                        filters = FolderFilterSettings.noneSelected().copy(includePhotos = true),
-                        hasPermission = false,
-                        scanState = FolderScanState.PERMISSION_REQUIRED
-                    )
-                )
-            )
-        )
-
-        val tempImg = File(context.cacheDir, "sample_download.jpg").apply {
-            writeBytes(byteArrayOf(1, 2, 3, 4, 5, 6))
-        }
-        try {
-            val coordinator = FolderBackupCoordinator(
-                context = context,
-                dao = dao,
-                prefs = prefs,
-                createCloudFolder = { name, parent ->
-                    VaultFolderEntity("fld_$name", name, parent, createdAt = 1L, updatedAt = 1L).also {
-                        dao.upsertFolder(it)
-                    }
-                },
-                uploadFileToCloudFolder = { _, _, _ -> error("unused") },
-                cancelActiveMtprotoUpload = {}
-            )
-
-            val updatedConfig = coordinator.registerPickedFilesBackupFolder(
-                folderName = "Downloads Selection",
-                uris = listOf(Uri.fromFile(tempImg)),
-                filters = FolderFilterSettings.noneSelected().copy(includePhotos = true),
-                replaceFolderUri = revokedSafUri
-            )
-
-            assertFalse(updatedConfig.folders.any { it.uriString == revokedSafUri })
-            val replacement = updatedConfig.folders.single()
-            assertEquals("Downloads Selection", replacement.name)
-            assertEquals(FolderSourceKind.PICKED_FILES, replacement.sourceKind)
-            assertTrue(RecursiveSafScanner.isPickedCollectionUri(replacement.uriString))
-            assertTrue(replacement.hasPermission)
-            assertEquals(FolderScanState.READY, replacement.scanState)
-            assertEquals(1, replacement.totalCount)
-            assertTrue(
-                RecursiveSafScanner.defaultDocumentsInitialTreeUri().toString()
-                    .contains("primary%3ADocuments")
-            )
-
-            // Re-scanning picked collections preserves permission and file discovery
-            val rescanned = coordinator.scanBackupFolders()
-            val rescannedFolder = rescanned.folders.single()
-            assertTrue(rescannedFolder.hasPermission)
-            assertEquals(1, rescannedFolder.totalCount)
-        } finally {
-            tempImg.delete()
-        }
     }
 }

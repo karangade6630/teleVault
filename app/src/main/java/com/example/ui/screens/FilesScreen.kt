@@ -4,7 +4,6 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -64,6 +63,8 @@ import com.example.data.model.FilesViewMode
 import com.example.data.model.MediaCategory
 import com.example.data.model.SortOption
 import com.example.data.model.VaultFormatters
+import com.example.ui.components.FileGridSection
+import com.example.ui.components.FileListRow
 import com.example.ui.components.FolderPickerDialog
 import com.example.ui.components.FolderRowCard
 import com.example.ui.components.LazyListPaginationEffect
@@ -71,8 +72,6 @@ import com.example.ui.components.PagedListFooter
 import com.example.ui.components.VaultEmptyState
 import com.example.ui.components.VaultFilterSortHeader
 import com.example.ui.components.ViewModeToggleButton
-import com.example.ui.components.groupVaultFilesByMonthYear
-import com.example.ui.components.groupedFileItems
 import com.example.ui.theme.LocalTeleVaultColors
 import com.example.ui.viewmodel.VaultUiState
 
@@ -99,27 +98,13 @@ fun FilesScreen(
     onDeleteSelected: () -> Unit,
     onRestoreFile: (String) -> Unit,
     onPurgeFile: (String) -> Unit,
-    onMoreFile: (VaultFileEntity) -> Unit = {},
     onPrefetchThumbnails: (List<VaultFileEntity>) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val displayedFiles = state.pagedFiles.items
-    val groupedFiles = remember(displayedFiles, state.filesSort) {
-        groupVaultFilesByMonthYear(displayedFiles, state.filesSort)
-    }
-    val previewCandidates = remember(displayedFiles, state.thumbnailPaths) {
-        displayedFiles.filter { file ->
-            val cat = VaultFormatters.classifyMimeType(file.mimeType, file.fileName)
-            val eligible = cat == MediaCategory.IMAGE ||
-                cat == MediaCategory.VIDEO ||
-                cat == MediaCategory.PDF ||
-                cat == MediaCategory.DOCUMENT
-            eligible && file.telegramMessageId != null && state.thumbnailPaths[file.id].isNullOrBlank()
-        }.take(50)
-    }
-    LaunchedEffect(previewCandidates, state.channelConfig.isConnected) {
-        if (state.channelConfig.isConnected && previewCandidates.isNotEmpty()) {
-            onPrefetchThumbnails(previewCandidates)
+    LaunchedEffect(displayedFiles, state.channelConfig.isConnected) {
+        if (state.channelConfig.isConnected && displayedFiles.isNotEmpty()) {
+            onPrefetchThumbnails(displayedFiles.take(25))
         }
     }
 
@@ -142,33 +127,25 @@ fun FilesScreen(
     val allSelected = visibleFileIds.isNotEmpty() && visibleFileIds.all { it in state.selectedFileIds }
     val hasActiveFilterOrQuery = state.filesCategoryFilter != MediaCategory.ALL ||
         state.filesSearchQuery.isNotBlank()
-    val canLoadRemoteMore = state.channelConfig.isConnected && !state.channelConfig.channelHistoryExhausted
 
     val listState = rememberLazyListState()
     if (!showTrash) {
         LazyListPaginationEffect(
             listState = listState,
             state = state.pagedFiles,
-            canLoadRemoteMore = canLoadRemoteMore,
-            remoteError = state.remoteHistoryError,
             prefetchThreshold = 5,
             onLoadMore = onLoadNextPage
         )
     }
 
-    BoxWithConstraints(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-        val gridColumns = when {
-            maxWidth >= 660.dp -> 5
-            maxWidth >= 480.dp -> 4
-            else -> 3
-        }
+    Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         LazyColumn(
             state = listState,
             modifier = Modifier
                 .fillMaxSize()
                 .widthIn(max = 760.dp),
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             item {
                 Column(
@@ -266,18 +243,13 @@ fun FilesScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        val allTabCount = if (hasActiveFilterOrQuery) {
-                            state.totalActiveFiles
-                        } else {
-                            state.rootActiveFiles
-                        }
                         FilterChip(
                             selected = !showTrash,
                             onClick = {
                                 showTrash = false
                                 onClearSelection()
                             },
-                            label = { Text("All ($allTabCount)", maxLines = 1, softWrap = false) },
+                            label = { Text("All (${state.totalActiveFiles})", maxLines = 1, softWrap = false) },
                             modifier = Modifier.testTag("filter_all_objects")
                         )
                         FilterChip(
@@ -493,27 +465,55 @@ fun FilesScreen(
                         }
                     }
                     displayedFiles.isNotEmpty() -> {
-                        groupedFileItems(
-                            keyPrefix = "files",
-                            groups = groupedFiles,
-                            viewMode = state.filesViewMode,
-                            gridColumns = gridColumns,
-                            thumbnailPaths = state.thumbnailPaths,
-                            selectionMode = state.selectionMode,
-                            selectedIds = state.selectedFileIds,
-                            onToggleSelect = onToggleSelect,
-                            onFileClick = onOpenFile,
-                            onMoreFile = onMoreFile
-                        )
+                        if (state.filesViewMode == FilesViewMode.GRID) {
+                            item {
+                                FileGridSection(
+                                    files = displayedFiles,
+                                    thumbnailPaths = state.thumbnailPaths,
+                                    selectionMode = state.selectionMode,
+                                    selectedIds = state.selectedFileIds,
+                                    onToggleSelect = onToggleSelect,
+                                    onFileClick = onOpenFile
+                                )
+                            }
+                        } else {
+                            item {
+                                Surface(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    shape = MaterialTheme.shapes.large,
+                                    color = MaterialTheme.colorScheme.surface,
+                                    border = BorderStroke(1.dp, ext.cardBorder)
+                                ) {
+                                    Column {
+                                        displayedFiles.forEachIndexed { idx, file ->
+                                            FileListRow(
+                                                file = file,
+                                                thumbnailPath = state.thumbnailPaths[file.id],
+                                                selectable = state.selectionMode,
+                                                selected = file.id in state.selectedFileIds,
+                                                onToggleSelect = { onToggleSelect(file.id) },
+                                                onLongClick = { onToggleSelect(file.id) },
+                                                onClick = {
+                                                    if (state.selectionMode) {
+                                                        onToggleSelect(file.id)
+                                                    } else {
+                                                        onOpenFile(file)
+                                                    }
+                                                }
+                                            )
+                                            if (idx < displayedFiles.lastIndex) {
+                                                HorizontalDivider(color = ext.cardBorder)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
                         item {
                             PagedListFooter(
                                 state = state.pagedFiles,
                                 onRetry = onRetryPage,
-                                itemLabel = "files",
-                                canLoadRemoteMore = canLoadRemoteMore,
-                                isLoadingRemoteMore = state.loadingOlderRemote,
-                                remoteError = state.remoteHistoryError,
-                                onLoadRemoteMore = onLoadNextPage
+                                itemLabel = "files"
                             )
                         }
                     }

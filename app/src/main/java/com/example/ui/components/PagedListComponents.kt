@@ -55,18 +55,14 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 fun LazyListPaginationEffect(
     listState: LazyListState,
     state: PagedListState<*>,
-    canLoadRemoteMore: Boolean = false,
-    remoteError: String? = null,
     prefetchThreshold: Int = 5,
     onLoadMore: () -> Unit
 ) {
     val latestLoadMore by rememberUpdatedState(onLoadMore)
-    val canTriggerLocal = state.hasMore && !state.isLoadingMore && !state.isInitialLoading && state.error == null && state.items.isNotEmpty()
-    val canTriggerRemote = !state.hasMore && canLoadRemoteMore && !state.isInitialLoading && state.error == null && remoteError == null
-    val canTrigger = canTriggerLocal || canTriggerRemote
+    val canLoadMore = state.hasMore && !state.isLoadingMore && !state.isInitialLoading && state.error == null && state.items.isNotEmpty()
 
-    LaunchedEffect(listState, canTrigger, state.items.size, state.hasMore, canLoadRemoteMore, prefetchThreshold) {
-        if (!canTrigger) return@LaunchedEffect
+    LaunchedEffect(listState, canLoadMore, state.items.size, prefetchThreshold) {
+        if (!canLoadMore) return@LaunchedEffect
         snapshotFlow {
             val layoutInfo = listState.layoutInfo
             val total = layoutInfo.totalItemsCount
@@ -86,16 +82,11 @@ fun LazyListPaginationEffect(
 fun PagedListFooter(
     state: PagedListState<*>,
     onRetry: () -> Unit,
-    itemLabel: String = "items",
-    canLoadRemoteMore: Boolean = false,
-    isLoadingRemoteMore: Boolean = false,
-    remoteError: String? = null,
-    onLoadRemoteMore: (() -> Unit)? = null
+    itemLabel: String = "items"
 ) {
     val ext = LocalTeleVaultColors.current
-    val effectiveError = state.error ?: remoteError
     when {
-        state.isLoadingMore || isLoadingRemoteMore -> {
+        state.isLoadingMore -> {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -109,17 +100,13 @@ fun PagedListFooter(
                 )
                 Spacer(Modifier.width(10.dp))
                 Text(
-                    text = if (isLoadingRemoteMore) {
-                        "Fetching next 50 items from Telegram..."
-                    } else {
-                        "Loading more $itemLabel..."
-                    },
+                    text = "Loading more $itemLabel...",
                     style = MaterialTheme.typography.bodySmall,
                     color = ext.mutedText
                 )
             }
         }
-        !effectiveError.isNullOrBlank() -> {
+        !state.error.isNullOrBlank() -> {
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -136,7 +123,7 @@ fun PagedListFooter(
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Text(
-                        text = effectiveError,
+                        text = state.error,
                         style = MaterialTheme.typography.bodySmall,
                         color = ext.roseText,
                         modifier = Modifier.weight(1f),
@@ -157,29 +144,6 @@ fun PagedListFooter(
                         Spacer(Modifier.width(4.dp))
                         Text("Retry")
                     }
-                }
-            }
-        }
-        !state.hasMore && canLoadRemoteMore && onLoadRemoteMore != null -> {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 8.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                OutlinedButton(
-                    onClick = onLoadRemoteMore,
-                    modifier = Modifier
-                        .heightIn(min = 48.dp)
-                        .testTag("paged_load_remote_more_button")
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.Refresh,
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Spacer(Modifier.width(6.dp))
-                    Text("Load Next 50 from Telegram", maxLines = 1, softWrap = false)
                 }
             }
         }
