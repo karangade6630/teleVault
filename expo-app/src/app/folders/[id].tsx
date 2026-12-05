@@ -1,5 +1,6 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
+  ActivityIndicator,
   View,
   Text,
   ScrollView,
@@ -65,19 +66,42 @@ export default function FolderDetailsScreen() {
     batchDeleteFiles,
     queueAndUploadFile,
     batchPrefetchThumbnails,
+    hasMoreRemote,
+    loadingMoreFiles,
+    loadMoreError,
+    loadMoreFiles,
+    retryLoadMoreFiles,
   } = useDriveStore();
 
   const folderId = String(id || 'root');
   const currentFolder = folders.find((f) => f.id === folderId);
   const breadcrumbs = buildFolderBreadcrumbs(folders, folderId);
   const childFolders = folders.filter((f) => f.parent_id === folderId);
-  const folderFiles = files.filter((f) => f.folder_id === folderId);
+  const folderFiles = useMemo(
+    () => files.filter((f) => f.folder_id === folderId),
+    [files, folderId]
+  );
+
+  const thumbPrefetchKey = useMemo(
+    () =>
+      folderFiles
+        .filter((f) => !f.thumbnail_path && f.telegram_message_id > 0)
+        .slice(0, 50)
+        .map((f) => f.id)
+        .join(','),
+    [folderFiles]
+  );
 
   useEffect(() => {
     if (channel && folderFiles.length > 0) {
       void batchPrefetchThumbnails(channel, folderFiles);
     }
-  }, [channel, folderId, folderFiles.length, batchPrefetchThumbnails]);
+  }, [channel, folderId, thumbPrefetchKey, batchPrefetchThumbnails]);
+
+  const handleEndReached = useCallback(() => {
+    if (!hasMoreRemote || loadingMoreFiles || Boolean(loadMoreError) || !channel) return;
+    void loadMoreFiles(channel);
+  }, [hasMoreRemote, loadingMoreFiles, loadMoreError, channel, loadMoreFiles]);
 
   const [showSubfolderInput, setShowSubfolderInput] = useState(false);
   const [subfolderName, setSubfolderName] = useState('');
@@ -179,7 +203,43 @@ export default function FolderDetailsScreen() {
           onOpen={openFile}
           onToggleSelect={handleToggleSelect}
           onMore={handleMore}
+          onEndReached={handleEndReached}
           contentContainerStyle={{ paddingBottom: 32 }}
+          footer={
+            channel && (loadingMoreFiles || Boolean(loadMoreError) || hasMoreRemote) ? (
+              <View className="px-4 pt-3 pb-6">
+                {loadingMoreFiles ? (
+                  <View className="min-h-[48px] flex-row items-center justify-center rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 px-4">
+                    <ActivityIndicator size="small" color={colors.primary} />
+                    <Text className="text-xs font-semibold text-slate-700 dark:text-slate-200 ml-2.5">
+                      Fetching next 50 items from Telegram...
+                    </Text>
+                  </View>
+                ) : loadMoreError ? (
+                  <View className="rounded-2xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 p-3 flex-row items-center justify-between">
+                    <Text numberOfLines={2} className="text-xs text-rose-800 dark:text-rose-200 flex-1 mr-3">
+                      {loadMoreError}
+                    </Text>
+                    <Pressable
+                      onPress={() => void retryLoadMoreFiles(channel)}
+                      className="px-3.5 min-h-[40px] justify-center rounded-xl bg-rose-600"
+                    >
+                      <Text className="text-xs font-semibold text-white">Retry</Text>
+                    </Pressable>
+                  </View>
+                ) : hasMoreRemote ? (
+                  <Pressable
+                    onPress={() => void loadMoreFiles(channel)}
+                    className="min-h-[48px] justify-center rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 items-center"
+                  >
+                    <Text className="text-xs font-semibold text-sky-700 dark:text-sky-400">
+                      Load Next 50 from Telegram
+                    </Text>
+                  </Pressable>
+                ) : null}
+              </View>
+            ) : null
+          }
           header={
             <View>
               <View className="px-4 pt-3">

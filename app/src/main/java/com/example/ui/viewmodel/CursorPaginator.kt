@@ -13,9 +13,10 @@ import kotlinx.coroutines.sync.withLock
 
 class CursorPaginator<T, C>(
     private val scope: CoroutineScope,
+    private val defaultPageSize: Int = 50,
     private val keySelector: (T) -> String,
     private val cursorSelector: (T) -> C,
-    private val pageLoader: suspend (C?) -> Pair<List<T>, Boolean>
+    private val pageLoader: suspend (C?, Int) -> Pair<List<T>, Boolean>
 ) {
     private val _state = MutableStateFlow(PagedListState<T>())
     val state: StateFlow<PagedListState<T>> = _state.asStateFlow()
@@ -37,7 +38,7 @@ class CursorPaginator<T, C>(
                     error = null
                 )
                 try {
-                    val (pageItems, hasMore) = pageLoader(null)
+                    val (pageItems, hasMore) = pageLoader(null, defaultPageSize)
                     if (nextGen != generation) return@withLock
                     val deduped = dedupe(pageItems)
                     _state.value = PagedListState(
@@ -62,6 +63,35 @@ class CursorPaginator<T, C>(
         }
     }
 
+    fun refreshPreservingCount(extraItems: Int = 0) {
+        val nextGen = ++generation
+        activeJob?.cancel()
+        activeJob = scope.launch {
+            lock.withLock {
+                if (nextGen != generation) return@withLock
+                val current = _state.value
+                val targetLimit = maxOf(defaultPageSize, current.items.size + extraItems)
+                try {
+                    val (pageItems, hasMore) = pageLoader(null, targetLimit)
+                    if (nextGen != generation) return@withLock
+                    val deduped = dedupe(pageItems)
+                    _state.value = PagedListState(
+                        items = deduped,
+                        isInitialLoading = false,
+                        isLoadingMore = false,
+                        hasMore = hasMore,
+                        error = null,
+                        totalLoaded = deduped.size
+                    )
+                } catch (cancel: CancellationException) {
+                    throw cancel
+                } catch (_: Exception) {
+                    // Preserve existing loaded items on background refresh errors
+                }
+            }
+        }
+    }
+
     fun loadNextPage() {
         val snapshot = _state.value
         if (snapshot.isInitialLoading || snapshot.isLoadingMore || !snapshot.hasMore) return
@@ -77,7 +107,7 @@ class CursorPaginator<T, C>(
                 }
                 _state.value = cur.copy(isLoadingMore = true, error = null)
                 try {
-                    val (nextItems, hasMore) = pageLoader(cursor)
+                    val (nextItems, hasMore) = pageLoader(cursor, defaultPageSize)
                     if (nextGen != generation) return@withLock
                     val merged = mergeUnique(_state.value.items, nextItems)
                     _state.value = PagedListState(

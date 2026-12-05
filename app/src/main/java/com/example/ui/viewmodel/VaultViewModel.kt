@@ -1,8 +1,11 @@
 package com.example.ui.viewmodel
 
 import android.app.Application
+import android.content.Context
+import android.content.Intent
 import android.net.Uri
 import android.os.SystemClock
+import androidx.documentfile.provider.DocumentFile
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.TeleVaultApplication
@@ -18,6 +21,7 @@ import com.example.data.model.FailedBackupItem
 import com.example.data.model.FilesViewMode
 import com.example.data.model.FolderBackupConfig
 import com.example.data.model.FolderBackupStatus
+import com.example.data.model.FolderFilterSettings
 import com.example.data.model.FolderScanState
 import com.example.data.model.LiveBackupItem
 import com.example.data.model.MediaCategory
@@ -27,6 +31,7 @@ import com.example.data.model.TelegramChannelConfig
 import com.example.data.model.ThemePreference
 import com.example.data.model.TransferStatus
 import com.example.data.model.UploadBatchSummary
+import com.example.data.model.VaultFormatters
 import com.example.data.remote.BackendAuthClient
 import com.example.data.remote.BackendHealthResult
 import com.example.data.remote.CodeDeliveryChannel
@@ -36,8 +41,11 @@ import com.example.data.repository.CacheSummary
 import com.example.data.repository.PhoneLoginResult
 import com.example.data.repository.PhoneSendCodeResult
 import com.example.data.repository.VaultRepository
+import com.example.ui.navigation.MediaGalleryRoute
+import com.example.util.DeviceExportHelper
 import com.example.util.runCatchingNonCancel
 import com.example.worker.BackupWorkScheduler
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -51,7 +59,18 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
+
+data class PendingSafFolderDraft(
+    val uri: Uri? = null,
+    val pickedUris: List<Uri> = emptyList(),
+    val displayName: String,
+    val isPickedCollection: Boolean = false,
+    val editableName: Boolean = false,
+    val replaceFolderUri: String? = null,
+    val filters: FolderFilterSettings = FolderFilterSettings()
+)
 
 data class AuthConnectionConfig(
     val serverUrl: String = BackendAuthClient.configuredBuildBackendUrl(),
@@ -140,8 +159,12 @@ data class VaultUiState(
     val categoryBytes: Map<MediaCategory, Long> = emptyMap(),
     val folderFileCounts: Map<String, Int> = emptyMap(),
     val totalActiveFiles: Int = 0,
+    val rootActiveFiles: Int = 0,
     val trashedCount: Int = 0,
     val hasFinishedTransfers: Boolean = false,
+    val loadingOlderRemote: Boolean = false,
+    val remoteHistoryError: String? = null,
+    val pendingSafFolder: PendingSafFolderDraft? = null,
     val uploadBatchSummary: UploadBatchSummary = UploadBatchSummary(),
     val liveBackupItems: List<LiveBackupItem> = emptyList()
 )
@@ -166,7 +189,12 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
     private val backendHealth = MutableStateFlow<BackendHealthResult?>(null)
     private val backendProbeBusy = MutableStateFlow(false)
 
-    private val filesViewMode = MutableStateFlow(FilesViewMode.LIST)
+    private val galleryRoute = MutableStateFlow<MediaGalleryRoute?>(null)
+    private val _galleryImages = MutableStateFlow<List<VaultFileEntity>>(emptyList())
+    val galleryImages: StateFlow<List<VaultFileEntity>> = _galleryImages
+    private val _galleryLoading = MutableStateFlow(false)
+    val galleryLoading: StateFlow<Boolean> = _galleryLoading
+
     private val filesCategoryFilter = MutableStateFlow(MediaCategory.ALL)
     private val filesSearchQuery = MutableStateFlow("")
     private val filesSort = MutableStateFlow(SortOption.NEWEST)
@@ -185,10 +213,16 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
     private val scannedSearchQuery = MutableStateFlow("")
     private val scannedSort = MutableStateFlow(SortOption.NEWEST)
 
+    private val loadingOlderRemote = MutableStateFlow(false)
+    private val remoteHistoryError = MutableStateFlow<String?>(null)
+    private val pendingSafFolderDraft = MutableStateFlow<PendingSafFolderDraft?>(null)
+    private val regrantTargetFolderUri = MutableStateFlow<String?>(null)
+
     private var lastResumeScanElapsedMs: Long = 0L
 
     private val filesPaginator = CursorPaginator<VaultFileEntity, VaultFileCursor>(
         scope = viewModelScope,
+        defaultPageSize = 50,
         keySelector = { it.id },
         cursorSelector = {
             VaultFileCursor(
@@ -199,19 +233,23 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
                 uploadedAt = it.uploadedAt
             )
         },
-        pageLoader = { cursor ->
+        pageLoader = { cursor, limit ->
+            val rootOnly = filesCategoryFilter.value == MediaCategory.ALL &&
+                filesSearchQuery.value.isBlank()
             repository.loadFilesPage(
-                folderIds = null,
+                folderIds = if (rootOnly) listOf("root") else null,
                 category = filesCategoryFilter.value,
                 searchQuery = filesSearchQuery.value,
                 sortOption = filesSort.value,
-                cursor = cursor
+                cursor = cursor,
+                pageSize = limit
             )
         }
     )
 
     private val folderDetailPaginator = CursorPaginator<VaultFileEntity, VaultFileCursor>(
         scope = viewModelScope,
+        defaultPageSize = 50,
         keySelector = { it.id },
         cursorSelector = {
             VaultFileCursor(
@@ -222,7 +260,7 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
                 uploadedAt = it.uploadedAt
             )
         },
-        pageLoader = { cursor ->
+        pageLoader = { cursor, limit ->
             val recursive = folderSearchQuery.value.isNotBlank() ||
                 folderCategoryFilter.value != MediaCategory.ALL
             repository.loadFilesPage(
@@ -231,13 +269,15 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
                 category = folderCategoryFilter.value,
                 searchQuery = folderSearchQuery.value,
                 sortOption = folderSort.value,
-                cursor = cursor
+                cursor = cursor,
+                pageSize = limit
             )
         }
     )
 
     private val searchPaginator = CursorPaginator<VaultFileEntity, VaultFileCursor>(
         scope = viewModelScope,
+        defaultPageSize = 50,
         keySelector = { it.id },
         cursorSelector = {
             VaultFileCursor(
@@ -248,19 +288,21 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
                 uploadedAt = it.uploadedAt
             )
         },
-        pageLoader = { cursor ->
+        pageLoader = { cursor, limit ->
             repository.loadFilesPage(
                 folderIds = null,
                 category = searchCategory.value,
                 searchQuery = searchQuery.value,
                 sortOption = searchSort.value,
-                cursor = cursor
+                cursor = cursor,
+                pageSize = limit
             )
         }
     )
 
     private val transfersPaginator = CursorPaginator<TransferJobEntity, TransferCursor>(
         scope = viewModelScope,
+        defaultPageSize = 50,
         keySelector = { it.id },
         cursorSelector = {
             TransferCursor(
@@ -271,18 +313,20 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
                 updatedAt = it.updatedAt
             )
         },
-        pageLoader = { cursor ->
+        pageLoader = { cursor, limit ->
             repository.loadTransfersPage(
                 statusFilter = transfersStatusFilter.value,
                 searchQuery = transfersSearchQuery.value,
                 sortOption = transfersSort.value,
-                cursor = cursor
+                cursor = cursor,
+                pageSize = limit
             )
         }
     )
 
     private val scannedFilesPaginator = CursorPaginator<ScannedPhoneFileEntity, ScannedFileCursor>(
         scope = viewModelScope,
+        defaultPageSize = 50,
         keySelector = { it.signature },
         cursorSelector = {
             ScannedFileCursor(
@@ -293,7 +337,7 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
                 lastModified = it.lastModified
             )
         },
-        pageLoader = { cursor ->
+        pageLoader = { cursor, limit ->
             val folderUri = scannedPreviewFolderUri.value
             if (folderUri.isNullOrBlank()) {
                 emptyList<ScannedPhoneFileEntity>() to false
@@ -309,7 +353,8 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
                     categoryFilter = scannedCategoryFilter.value,
                     searchQuery = scannedSearchQuery.value,
                     sortOption = scannedSort.value,
-                    cursor = cursor
+                    cursor = cursor,
+                    pageSize = limit
                 )
             }
         }
@@ -346,17 +391,23 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
         searchPaginator.loadInitial(showLoading = true)
         transfersPaginator.loadInitial(showLoading = true)
 
-        // Reactive refreshes for All Files
+        // Reactive refreshes for All Files (filter changes reset to page 1; DB mutations preserve scroll window)
         viewModelScope.launch {
             combine(
                 filesCategoryFilter,
                 filesSort,
-                filesSearchQuery.debounce(250L).distinctUntilChanged(),
-                repository.totalActiveFileCount
-            ) { _, _, _, _ -> Unit }
+                filesSearchQuery.debounce(250L).distinctUntilChanged()
+            ) { _, _, _ -> Unit }
                 .drop(1)
                 .collect {
                     filesPaginator.loadInitial(showLoading = false)
+                }
+        }
+        viewModelScope.launch {
+            repository.filesMutationToken
+                .drop(1)
+                .collect {
+                    filesPaginator.refreshPreservingCount()
                 }
         }
 
@@ -366,12 +417,18 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
                 activeFolderId,
                 folderCategoryFilter,
                 folderSort,
-                folderSearchQuery.debounce(250L).distinctUntilChanged(),
-                repository.folderFileCounts
-            ) { _, _, _, _, _ -> Unit }
+                folderSearchQuery.debounce(250L).distinctUntilChanged()
+            ) { _, _, _, _ -> Unit }
                 .drop(1)
                 .collect {
                     folderDetailPaginator.loadInitial(showLoading = false)
+                }
+        }
+        viewModelScope.launch {
+            repository.filesMutationToken
+                .drop(1)
+                .collect {
+                    folderDetailPaginator.refreshPreservingCount()
                 }
         }
 
@@ -380,12 +437,18 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
             combine(
                 searchCategory,
                 searchSort,
-                searchQuery.debounce(250L).distinctUntilChanged(),
-                repository.totalActiveFileCount
-            ) { _, _, _, _ -> Unit }
+                searchQuery.debounce(250L).distinctUntilChanged()
+            ) { _, _, _ -> Unit }
                 .drop(1)
                 .collect {
                     searchPaginator.loadInitial(showLoading = false)
+                }
+        }
+        viewModelScope.launch {
+            repository.filesMutationToken
+                .drop(1)
+                .collect {
+                    searchPaginator.refreshPreservingCount()
                 }
         }
 
@@ -419,6 +482,25 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
                     }
                 }
         }
+
+        // Reactive refreshes for FullScreenGalleryScreen on any DB file mutation
+        viewModelScope.launch {
+            combine(
+                galleryRoute,
+                repository.filesMutationToken,
+                filesSort,
+                folderSort,
+                searchSort
+            ) { route, _, _, _, _ -> route }
+                .collect { route ->
+                    if (route == null) return@collect
+                    val list = runCatchingNonCancel { loadGalleryListForRoute(route) }.getOrNull()
+                    if (list != null) {
+                        _galleryImages.value = list
+                    }
+                    _galleryLoading.value = false
+                }
+        }
     }
 
     private data class CoreCollections(
@@ -434,6 +516,7 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
         val categoryBytes: Map<MediaCategory, Long>,
         val folderFileCounts: Map<String, Int>,
         val totalActiveFiles: Int,
+        val rootActiveFiles: Int,
         val trashedCount: Int,
         val hasFinishedTransfers: Boolean
     )
@@ -513,7 +596,10 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
         val backupStatus: FolderBackupStatus,
         val thumbnailPaths: Map<String, String>,
         val uploadBatchSummary: UploadBatchSummary,
-        val liveBackupItems: List<LiveBackupItem>
+        val liveBackupItems: List<LiveBackupItem>,
+        val loadingOlderRemote: Boolean,
+        val remoteHistoryError: String?,
+        val pendingSafFolder: PendingSafFolderDraft?
     )
 
     private val coreFlow = combine(
@@ -529,10 +615,12 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
     private val aggregatesFlow = combine(
         repository.categoryAggregates,
         repository.folderFileCounts,
-        repository.totalActiveFileCount,
+        combine(repository.totalActiveFileCount, repository.rootActiveFileCount) { total, root ->
+            total to root
+        },
         repository.trashedCount,
         repository.finishedTransferCount
-    ) { catAggs, folderCounts, totalActive, trashed, finishedTransfers ->
+    ) { catAggs, folderCounts, (totalActive, rootActive), trashed, finishedTransfers ->
         val countsMap = mutableMapOf<MediaCategory, Int>()
         val bytesMap = mutableMapOf<MediaCategory, Long>()
         for (agg in catAggs) {
@@ -546,6 +634,7 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
             categoryBytes = bytesMap,
             folderFileCounts = folderCounts.associate { it.folderId to it.fileCount },
             totalActiveFiles = totalActive,
+            rootActiveFiles = rootActive,
             trashedCount = trashed,
             hasFinishedTransfers = finishedTransfers > 0
         )
@@ -562,7 +651,7 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private val filesFilterFlow = combine(
-        filesViewMode,
+        repository.filesViewMode,
         filesCategoryFilter,
         filesSearchQuery,
         filesSort
@@ -659,9 +748,12 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
         combinedBackupStatus,
         repository.thumbnailPaths,
         repository.uploadBatchSummaryFlow,
-        repository.liveBackupItemsFlow
-    ) { bStatus, thumbs, batch, live ->
-        LiveSnapshot(bStatus, thumbs, batch, live)
+        repository.liveBackupItemsFlow,
+        combine(loadingOlderRemote, remoteHistoryError, pendingSafFolderDraft) { loadingRemote, remoteErr, draft ->
+            Triple(loadingRemote, remoteErr, draft)
+        }
+    ) { bStatus, thumbs, batch, live, (loadingRemote, remoteErr, draft) ->
+        LiveSnapshot(bStatus, thumbs, batch, live, loadingRemote, remoteErr, draft)
     }
 
     val uiState: StateFlow<VaultUiState> = combine(
@@ -735,8 +827,12 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
             categoryBytes = agg.categoryBytes,
             folderFileCounts = agg.folderFileCounts,
             totalActiveFiles = agg.totalActiveFiles,
+            rootActiveFiles = agg.rootActiveFiles,
             trashedCount = agg.trashedCount,
             hasFinishedTransfers = agg.hasFinishedTransfers,
+            loadingOlderRemote = live.loadingOlderRemote,
+            remoteHistoryError = live.remoteHistoryError,
+            pendingSafFolder = live.pendingSafFolder,
             uploadBatchSummary = live.uploadBatchSummary,
             liveBackupItems = live.liveBackupItems
         )
@@ -753,7 +849,67 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun setFilesViewMode(mode: FilesViewMode) {
-        filesViewMode.value = mode
+        viewModelScope.launch { repository.setFilesViewMode(mode) }
+    }
+
+    fun openGallery(route: MediaGalleryRoute) {
+        val seedSource = when {
+            route.fromSearch -> searchPaginator.state.value.items
+            route.folderId != null -> folderDetailPaginator.state.value.items
+            route.fromDashboard -> uiState.value.files
+            else -> filesPaginator.state.value.items
+        }.filter { VaultFormatters.classifyMimeType(it.mimeType, it.fileName) == MediaCategory.IMAGE }
+
+        val initial = if (seedSource.any { it.id == route.startFileId }) {
+            seedSource
+        } else {
+            uiState.value.files.filter {
+                it.id == route.startFileId &&
+                    VaultFormatters.classifyMimeType(it.mimeType, it.fileName) == MediaCategory.IMAGE
+            }
+        }
+        _galleryImages.value = initial
+        _galleryLoading.value = true
+        galleryRoute.value = route
+        viewModelScope.launch {
+            val list = runCatchingNonCancel { loadGalleryListForRoute(route) }.getOrNull()
+            if (list != null) {
+                _galleryImages.value = list
+            }
+            _galleryLoading.value = false
+        }
+    }
+
+    private suspend fun loadGalleryListForRoute(route: MediaGalleryRoute): List<VaultFileEntity> {
+        val loaded = when {
+            route.fromDashboard -> repository.loadGalleryImages(sortOption = SortOption.NEWEST)
+            route.fromSearch -> repository.loadGalleryImages(
+                searchQuery = searchQuery.value,
+                sortOption = searchSort.value
+            )
+            route.folderId != null -> {
+                val recursive = folderSearchQuery.value.isNotBlank() ||
+                    folderCategoryFilter.value != MediaCategory.ALL
+                repository.loadGalleryImages(
+                    folderId = route.folderId,
+                    includeSubfolders = recursive,
+                    searchQuery = folderSearchQuery.value,
+                    sortOption = folderSort.value
+                )
+            }
+            else -> {
+                val rootOnly = filesCategoryFilter.value == MediaCategory.ALL &&
+                    filesSearchQuery.value.isBlank()
+                repository.loadGalleryImages(
+                    folderIds = if (rootOnly) listOf("root") else null,
+                    searchQuery = filesSearchQuery.value,
+                    sortOption = filesSort.value
+                )
+            }
+        }
+        if (loaded.any { it.id == route.startFileId }) return loaded
+        val target = repository.observeFile(route.startFileId).first()
+        return if (target != null && target.deletedAt == null) listOf(target) + loaded else loaded
     }
 
     fun setFilesCategoryFilter(category: MediaCategory) {
@@ -768,8 +924,24 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
         filesSort.value = sort
     }
 
-    fun loadNextFilesPage() = filesPaginator.loadNextPage()
-    fun retryFilesPage() = filesPaginator.retry()
+    fun loadNextFilesPage() {
+        val snap = filesPaginator.state.value
+        if (snap.hasMore) {
+            filesPaginator.loadNextPage()
+        } else if (!snap.isInitialLoading && !snap.isLoadingMore && snap.error == null) {
+            loadOlderChannelHistoryInternal(isUserRetry = false)
+        }
+    }
+
+    fun retryFilesPage() {
+        remoteHistoryError.value = null
+        val snap = filesPaginator.state.value
+        if (snap.error != null || snap.items.isEmpty() || snap.hasMore) {
+            filesPaginator.retry()
+        } else {
+            loadOlderChannelHistoryInternal(isUserRetry = true)
+        }
+    }
 
     fun openFolderDetail(folderId: String) {
         if (activeFolderId.value != folderId) {
@@ -793,8 +965,24 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
         folderSort.value = sort
     }
 
-    fun loadNextFolderFilesPage() = folderDetailPaginator.loadNextPage()
-    fun retryFolderFilesPage() = folderDetailPaginator.retry()
+    fun loadNextFolderFilesPage() {
+        val snap = folderDetailPaginator.state.value
+        if (snap.hasMore) {
+            folderDetailPaginator.loadNextPage()
+        } else if (!snap.isInitialLoading && !snap.isLoadingMore && snap.error == null) {
+            loadOlderChannelHistoryInternal(isUserRetry = false)
+        }
+    }
+
+    fun retryFolderFilesPage() {
+        remoteHistoryError.value = null
+        val snap = folderDetailPaginator.state.value
+        if (snap.error != null || snap.items.isEmpty() || snap.hasMore) {
+            folderDetailPaginator.retry()
+        } else {
+            loadOlderChannelHistoryInternal(isUserRetry = true)
+        }
+    }
 
     fun setSearchCategory(category: MediaCategory) {
         searchCategory.value = category
@@ -808,8 +996,24 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
         searchSort.value = sort
     }
 
-    fun loadNextSearchPage() = searchPaginator.loadNextPage()
-    fun retrySearchPage() = searchPaginator.retry()
+    fun loadNextSearchPage() {
+        val snap = searchPaginator.state.value
+        if (snap.hasMore) {
+            searchPaginator.loadNextPage()
+        } else if (!snap.isInitialLoading && !snap.isLoadingMore && snap.error == null) {
+            loadOlderChannelHistoryInternal(isUserRetry = false)
+        }
+    }
+
+    fun retrySearchPage() {
+        remoteHistoryError.value = null
+        val snap = searchPaginator.state.value
+        if (snap.error != null || snap.items.isEmpty() || snap.hasMore) {
+            searchPaginator.retry()
+        } else {
+            loadOlderChannelHistoryInternal(isUserRetry = true)
+        }
+    }
 
     fun setTransfersSort(sort: SortOption) {
         transfersSort.value = sort
@@ -1301,7 +1505,48 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             runCatchingNonCancel { repository.saveFileToDownloads(fileId) }
                 .onSuccess { msg -> statusBanner.value = msg }
-                .onFailure { err -> errorBanner.value = err.message ?: "Failed to save file to Downloads." }
+                .onFailure { err -> errorBanner.value = err.message ?: "Failed to save file to device." }
+        }
+    }
+
+    fun shareFile(context: Context, fileId: String) {
+        viewModelScope.launch {
+            runCatchingNonCancel {
+                val (file, localFile) = repository.getLocalFileForAction(fileId)
+                refreshCacheSummary()
+                val intent = DeviceExportHelper.buildShareIntent(
+                    context = context,
+                    localFile = localFile,
+                    mimeType = file.mimeType,
+                    fileName = file.fileName
+                )
+                val chooser = Intent.createChooser(intent, "Share ${file.fileName}").apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                context.startActivity(chooser)
+            }.onFailure { err ->
+                errorBanner.value = err.message ?: "Unable to share file."
+            }
+        }
+    }
+
+    fun openFileWith(context: Context, fileId: String) {
+        viewModelScope.launch {
+            runCatchingNonCancel {
+                val (file, localFile) = repository.getLocalFileForAction(fileId)
+                refreshCacheSummary()
+                val intent = DeviceExportHelper.buildOpenWithIntent(
+                    context = context,
+                    localFile = localFile,
+                    mimeType = file.mimeType
+                )
+                val chooser = Intent.createChooser(intent, "Open ${file.fileName}").apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                context.startActivity(chooser)
+            }.onFailure { err ->
+                errorBanner.value = err.message ?: "No external app found to open this file."
+            }
         }
     }
 
@@ -1464,6 +1709,7 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
     fun syncChannel() {
         viewModelScope.launch {
             syncing.value = true
+            remoteHistoryError.value = null
             runCatchingNonCancel { repository.syncChannelHistory(loadOlder = false) }
                 .onSuccess { msg ->
                     statusBanner.value = msg
@@ -1475,15 +1721,36 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun loadOlderChannelHistory() {
+        loadOlderChannelHistoryInternal(isUserRetry = true)
+    }
+
+    private fun loadOlderChannelHistoryInternal(isUserRetry: Boolean) {
+        if (loadingOlderRemote.value || syncing.value) return
+        if (!isUserRetry && remoteHistoryError.value != null) return
         viewModelScope.launch {
-            syncing.value = true
+            val cfg = repository.channelConfig.first()
+            if (!cfg.isConnected || cfg.channelHistoryExhausted) return@launch
+            loadingOlderRemote.value = true
+            remoteHistoryError.value = null
             runCatchingNonCancel { repository.syncChannelHistory(loadOlder = true) }
                 .onSuccess { msg ->
+                    filesPaginator.refreshPreservingCount(extraItems = 50)
+                    folderDetailPaginator.refreshPreservingCount(extraItems = 50)
+                    searchPaginator.refreshPreservingCount(extraItems = 50)
                     statusBanner.value = msg
-                    launch { runCatchingNonCancel { repository.prefetchThumbnails() } }
+                    launch {
+                        runCatchingNonCancel {
+                            val tailCandidates = filesPaginator.state.value.items.takeLast(50)
+                            repository.prefetchThumbnails(tailCandidates.ifEmpty { null })
+                        }
+                    }
                 }
-                .onFailure { err -> errorBanner.value = err.message ?: "Failed to load older cloud history." }
-            syncing.value = false
+                .onFailure { err ->
+                    val message = err.message ?: "Failed to load older cloud history."
+                    remoteHistoryError.value = message
+                    errorBanner.value = message
+                }
+            loadingOlderRemote.value = false
         }
     }
 
@@ -1546,26 +1813,166 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun addSafBackupFolder(treeUri: Uri) {
+    fun setRegrantTargetFolderUri(folderUri: String?) {
+        regrantTargetFolderUri.value = folderUri
+    }
+
+    fun preparePendingSafFolder(treeUri: Uri) {
+        val replaceTarget = regrantTargetFolderUri.value
+        regrantTargetFolderUri.value = null
         viewModelScope.launch {
-            runCatchingNonCancel { repository.registerSafBackupFolder(treeUri) }
-                .onSuccess { cfg ->
-                    BackupWorkScheduler.syncPeriodicSchedule(getApplication(), cfg)
-                    val selectedMatched = cfg.folders.filter { it.selected }.sumOf { it.matchingCount }
-                    repository.publishBackupStatus(
-                        repository.backupStatusFlow.value.copy(
-                            scanning = false,
-                            message = "Ready: ${cfg.folders.size} folder(s) · $selectedMatched matching file(s)."
-                        )
-                    )
-                }
-                .onFailure { err ->
-                    repository.publishBackupStatus(
-                        repository.backupStatusFlow.value.copy(scanning = false)
-                    )
-                    errorBanner.value = err.message ?: "Could not access selected folder."
-                }
+            val existingTarget = replaceTarget?.let { target ->
+                repository.getCurrentBackupConfig().folders.firstOrNull { it.uriString == target }
+            }
+            val (displayName, canRead) = withContext(Dispatchers.IO) {
+                val doc = DocumentFile.fromTreeUri(getApplication(), treeUri)
+                val name = doc?.name?.takeIf { it.isNotBlank() } ?: "Phone Folder"
+                val readable = doc != null && doc.exists() && doc.canRead()
+                name to readable
+            }
+            if (!canRead) {
+                errorBanner.value = "Android denied read access to that folder. Try picking a subfolder or picking files directly."
+                return@launch
+            }
+            pendingSafFolderDraft.value = PendingSafFolderDraft(
+                uri = treeUri,
+                displayName = displayName,
+                isPickedCollection = false,
+                editableName = false,
+                replaceFolderUri = replaceTarget,
+                filters = existingTarget?.filters ?: FolderFilterSettings()
+            )
         }
+    }
+
+    fun preparePendingPickedFiles(
+        uris: List<Uri>,
+        defaultFolderName: String,
+        replaceFolderUri: String? = null
+    ) {
+        if (uris.isEmpty()) return
+        val effectiveReplace = replaceFolderUri ?: regrantTargetFolderUri.value
+        regrantTargetFolderUri.value = null
+        viewModelScope.launch {
+            val existingTarget = effectiveReplace?.let { target ->
+                repository.getCurrentBackupConfig().folders.firstOrNull { it.uriString == target }
+            }
+            val suggestedName = existingTarget?.name?.takeIf { it.isNotBlank() }
+                ?: defaultFolderName.trim().ifBlank { "Downloads & Docs" }
+            pendingSafFolderDraft.value = PendingSafFolderDraft(
+                uri = null,
+                pickedUris = uris,
+                displayName = suggestedName,
+                isPickedCollection = true,
+                editableName = true,
+                replaceFolderUri = effectiveReplace,
+                filters = existingTarget?.filters ?: FolderFilterSettings.allSelected()
+            )
+        }
+    }
+
+    fun updatePendingSafFolderName(name: String) {
+        pendingSafFolderDraft.update { draft ->
+            draft?.copy(displayName = name)
+        }
+    }
+
+    fun togglePendingSafFolderCategory(category: MediaCategory) {
+        pendingSafFolderDraft.update { draft ->
+            draft?.copy(filters = draft.filters.toggle(category))
+        }
+    }
+
+    fun setAllPendingSafFolderFilters(selectAll: Boolean) {
+        pendingSafFolderDraft.update { draft ->
+            draft?.copy(
+                filters = if (selectAll) {
+                    FolderFilterSettings.allSelected()
+                } else {
+                    FolderFilterSettings.noneSelected()
+                }
+            )
+        }
+    }
+
+    fun cancelPendingSafFolder() {
+        pendingSafFolderDraft.value = null
+        regrantTargetFolderUri.value = null
+    }
+
+    fun confirmPendingSafFolderAndBackup(onStarted: () -> Unit = {}) {
+        val draft = pendingSafFolderDraft.value ?: return
+        if (!draft.filters.anyEnabled) {
+            errorBanner.value = "Select at least one file type to scan and back up."
+            return
+        }
+        val cleanName = draft.displayName.trim().ifBlank { "Downloads & Docs" }
+        pendingSafFolderDraft.value = null
+        regrantTargetFolderUri.value = null
+        viewModelScope.launch {
+            runCatchingNonCancel {
+                if (draft.isPickedCollection) {
+                    repository.registerPickedFilesBackupFolder(
+                        folderName = cleanName,
+                        uris = draft.pickedUris,
+                        filters = draft.filters,
+                        replaceFolderUri = draft.replaceFolderUri
+                    )
+                } else {
+                    val treeUri = requireNotNull(draft.uri) { "Folder URI missing." }
+                    repository.registerSafBackupFolder(
+                        treeUri = treeUri,
+                        filters = draft.filters,
+                        replaceFolderUri = draft.replaceFolderUri
+                    )
+                }
+            }.onSuccess { cfg ->
+                BackupWorkScheduler.syncPeriodicSchedule(getApplication(), cfg)
+                val added = if (draft.isPickedCollection) {
+                    cfg.folders.firstOrNull { it.name.equals(cleanName, ignoreCase = true) }
+                        ?: cfg.folders.lastOrNull()
+                } else {
+                    cfg.folders.firstOrNull { it.uriString == draft.uri?.toString() }
+                }
+                val matched = added?.matchingCount ?: 0
+                val folderLabel = added?.name ?: cleanName
+                repository.publishBackupStatus(
+                    repository.backupStatusFlow.value.copy(
+                        scanning = false,
+                        message = if (matched > 0) {
+                            "Scanned $folderLabel · $matched matching file(s). Starting backup..."
+                        } else {
+                            "Scanned $folderLabel · No selected media found."
+                        }
+                    )
+                )
+                if (matched > 0) {
+                    BackupWorkScheduler.enqueueImmediateBackup(
+                        context = getApplication(),
+                        wifiOnly = cfg.wifiOnly,
+                        pauseOnLowBattery = cfg.pauseOnLowBattery,
+                        userInitiated = true
+                    )
+                    statusBanner.value = if (cfg.wifiOnly) {
+                        "Folder backup queued for $folderLabel — runs safely on Wi-Fi."
+                    } else {
+                        "Backing up $matched file(s) from $folderLabel..."
+                    }
+                    onStarted()
+                } else {
+                    statusBanner.value = "Added $folderLabel (no matching files found for selected types)."
+                }
+            }.onFailure { err ->
+                repository.publishBackupStatus(
+                    repository.backupStatusFlow.value.copy(scanning = false)
+                )
+                errorBanner.value = err.message ?: "Could not access selected folder."
+            }
+        }
+    }
+
+    fun addSafBackupFolder(treeUri: Uri) {
+        preparePendingSafFolder(treeUri)
     }
 
     fun removeBackupFolder(uriString: String) {

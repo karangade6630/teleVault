@@ -5,6 +5,9 @@ import kotlinx.serialization.Serializable
 import java.io.File
 import java.io.FileInputStream
 import java.security.MessageDigest
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Date
 import java.util.Locale
 import kotlin.math.floor
 import kotlin.math.log10
@@ -74,6 +77,12 @@ enum class FolderScanState {
     READY,
     PERMISSION_REQUIRED,
     ERROR
+}
+
+@Serializable
+enum class FolderSourceKind(val label: String) {
+    SAF_TREE("Device Folder"),
+    PICKED_FILES("Direct Selection")
 }
 
 enum class BackupItemStatus(val label: String) {
@@ -283,6 +292,7 @@ data class BackupFolderSource(
     val uriString: String,
     val name: String,
     val selected: Boolean = true,
+    val sourceKind: FolderSourceKind = FolderSourceKind.SAF_TREE,
     val filters: FolderFilterSettings = FolderFilterSettings.allSelected(),
     val matchingCount: Int = 0,
     val totalCount: Int = 0,
@@ -299,6 +309,7 @@ data class BackupFolderSource(
 data class FolderBackupStats(
     val folderUriString: String,
     val folderName: String,
+    val sourceKind: FolderSourceKind = FolderSourceKind.SAF_TREE,
     val scannedCount: Int = 0,
     val matchingCount: Int = 0,
     val uploadedCount: Int = 0,
@@ -396,6 +407,23 @@ object VaultFormatters {
         val minutes = totalSeconds / 60
         val seconds = totalSeconds % 60
         return String.format(Locale.US, "%d:%02d", minutes, seconds)
+    }
+
+    fun formatShortDate(epochMs: Long): String {
+        if (epochMs <= 0L) return ""
+        return SimpleDateFormat("MMM d, yyyy", Locale.US).format(Date(epochMs))
+    }
+
+    fun effectiveCaptureMillis(sourceModifiedAt: Long, uploadedAt: Long): Long {
+        return if (sourceModifiedAt > 0L) sourceModifiedAt else uploadedAt
+    }
+
+    fun monthYearBucket(epochMs: Long): Pair<Int, String> {
+        if (epochMs <= 0L) return -1 to "Unknown Date"
+        val cal = Calendar.getInstance().apply { timeInMillis = epochMs }
+        val sortKey = cal.get(Calendar.YEAR) * 12 + cal.get(Calendar.MONTH)
+        val label = SimpleDateFormat("MMMM yyyy", Locale.US).format(Date(epochMs))
+        return sortKey to label
     }
 
     fun classifyMimeType(mimeType: String?, fileName: String?): MediaCategory {

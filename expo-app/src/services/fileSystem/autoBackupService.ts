@@ -1,8 +1,10 @@
-import { Platform } from 'react-native';
+import { Linking, Platform } from 'react-native';
 import { requireOptionalNativeModule } from 'expo';
 import * as MediaLibrary from 'expo-media-library/legacy';
+import { Directory as ModernDirectory, File as ModernFile } from 'expo-file-system';
 import * as FileSystem from 'expo-file-system/legacy';
 import * as DocumentPicker from 'expo-document-picker';
+import * as ImagePicker from 'expo-image-picker';
 import * as TaskManager from 'expo-task-manager';
 import {
   CAMERA_BACKUP_FOLDER_ID,
@@ -13,10 +15,12 @@ import type {
   BackupFolderSource,
   FailedBackupItem,
   FolderBackupStats,
+  FolderTypeFilters,
+  PickedCollectionAsset,
   StorageChannel,
   VaultFile,
 } from '../../types/domain';
-import { classifyMimeType } from '../../utils/formatters';
+import { classifyDetailedMediaKind, classifyMimeType } from '../../utils/formatters';
 import {
   getBackedUpAssetsMap,
   listFailedBackupItems,
@@ -76,6 +80,9 @@ const MEDIA_PAGE_SIZE = 100;
 
 export const AUTO_BACKUP_TASK_NAME = 'TELEVAULT_CAMERA_AUTO_BACKUP';
 const IOS_FILES_BACKUP_DIR = `${FileSystem.documentDirectory ?? ''}TeleVaultBackup/`;
+const PICKED_COLLECTION_STAGING_DIR = `${FileSystem.documentDirectory ?? ''}TeleVaultPickedStaging/`;
+const DEFAULT_ANDROID_DOCUMENTS_TREE_URI =
+  'content://com.android.externalstorage.documents/document/primary%3ADocuments';
 
 function inferMimeFromFileName(fileName: string, fallbackMediaType?: string): string {
   const lower = fileName.toLowerCase();
@@ -105,16 +112,44 @@ function inferMimeFromFileName(fileName: string, fallbackMediaType?: string): st
   return 'application/octet-stream';
 }
 
+export const DEFAULT_FOLDER_FILTERS: FolderTypeFilters = {
+  photos: true,
+  videos: true,
+  pdfs: true,
+  docs: true,
+  audio: true,
+  other: false,
+};
+
+export function resolveFolderFilters(
+  folder: Pick<BackupFolderSource, 'filters'> | undefined,
+  config: AutoBackupConfig
+): FolderTypeFilters {
+  if (folder?.filters) {
+    return folder.filters;
+  }
+  return {
+    photos: config.includePhotos !== false,
+    videos: Boolean(config.includeVideos),
+    pdfs: Boolean(config.includeDocuments),
+    docs: Boolean(config.includeDocuments),
+    audio: Boolean(config.includeAudio),
+    other: false,
+  };
+}
+
 function isCategoryAllowed(
   mimeType: string,
   fileName: string,
-  config: AutoBackupConfig
+  filters: FolderTypeFilters
 ): boolean {
-  const category = classifyMimeType(mimeType, fileName);
-  if (category === 'image') return config.includePhotos !== false;
-  if (category === 'video') return Boolean(config.includeVideos);
-  if (category === 'audio') return Boolean(config.includeAudio);
-  return Boolean(config.includeDocuments);
+  const kind = classifyDetailedMediaKind(mimeType, fileName);
+  if (kind === 'image') return filters.photos;
+  if (kind === 'video') return filters.videos;
+  if (kind === 'pdf') return filters.pdfs;
+  if (kind === 'document') return filters.docs;
+  if (kind === 'audio') return filters.audio;
+  return filters.other;
 }
 
 function extractFolderDisplayNameFromSafUri(uri: string): string {
@@ -180,6 +215,26 @@ export function isRetryableBackupError(err: unknown): boolean {
   return true;
 }
 
+export interface MediaLibraryAccessStatus {
+  granted: boolean;
+  accessPrivileges: 'all' | 'limited' | 'none';
+}
+
+export async function getMediaLibraryAccessStatus(): Promise<MediaLibraryAccessStatus> {
+  try {
+    const perm = await MediaLibrary.getPermissionsAsync(false);
+    const privileges =
+      (perm as { accessPrivileges?: 'all' | 'limited' | 'none' }).accessPrivileges ??
+      (perm.granted ? 'all' : 'none');
+    return {
+      granted: perm.status === 'granted' || Boolean(perm.granted),
+      accessPrivileges: privileges,
+    };
+  } catch {
+    return { granted: false, accessPrivileges: 'none' };
+  }
+}
+
 export async function requestAutoBackupPermission(): Promise<boolean> {
   try {
     const { status } = await MediaLibrary.requestPermissionsAsync(false);
@@ -188,6 +243,24 @@ export async function requestAutoBackupPermission(): Promise<boolean> {
     // Missing native module / manifest entry must surface as "not granted", never as a crash.
     return false;
   }
+}
+
+export async function presentIosLimitedPhotoPicker(): Promise<void> {
+  try {
+    const fn = (MediaLibrary as { presentPermissionsPickerAsync?: () => Promise<void> })
+      .presentPermissionsPickerAsync;
+    if (typeof fn === 'function') {
+      await fn();
+      return;
+    }
+    await Linking.openSettings();
+  } catch {
+    await Linking.openSettings().catch(() => undefined);
+  }
+}
+
+export async function openSystemAppSettings(): Promise<void> {
+  await Linking.openSettings().catch(() => undefined);
 }
 
 export async function ensureMirroredBackupFolder(
@@ -420,6 +493,39 @@ export async function scanDeviceFoldersForBackup(
     }
   }
 
+  // Re-verify any previously added iOS native picked directories; surface expiry for 1-tap Re-grant
+  if (Platform.OS === 'ios' || existingFolders.some((f) => f.kind === 'ios_picked_dir')) {
+    for (const saved of existingFolders) {
+      if (saved.kind !== 'ios_picked_dir' || seenIds.has(saved.id)) continue;
+      seenIds.add(saved.id);
+      try {
+        const collected: Array<{ uri: string; fileName: string; relKey: string; size: number }> = [];
+        await collectModernDirectoryRecursive(new ModernDirectory(saved.id), '', 0, collected);
+        discovered.push({
+          ...saved,
+          assetCount: collected.length,
+          permissionMissing: false,
+          lastError: null,
+        });
+      } catch {
+        discovered.push({
+          ...saved,
+          permissionMissing: true,
+          lastError:
+            'iOS folder access expired after app restart. Tap Re-grant to re-select this folder or pick files directly.',
+        });
+      }
+    }
+  }
+
+  // Re-verify any cross-platform picked file / photo collections
+  for (const saved of existingFolders) {
+    if (saved.kind !== 'picked_collection' || seenIds.has(saved.id)) continue;
+    seenIds.add(saved.id);
+    const verified = await verifyPickedCollectionSource(saved);
+    discovered.push(verified);
+  }
+
   // Scan iOS Files App / TeleVaultBackup subfolders (and root if non-empty)
   if (Platform.OS === 'ios' || existingFolders.some((f) => f.kind === 'ios_files_dir')) {
     try {
@@ -470,13 +576,93 @@ export async function scanDeviceFoldersForBackup(
   return { permissionGranted, folders: discovered };
 }
 
-export async function pickCustomBackupFolderAndroid(): Promise<BackupFolderSource | null> {
-  if (Platform.OS !== 'android' || !FileSystem.StorageAccessFramework) {
-    return null;
+async function collectModernDirectoryRecursive(
+  dir: ModernDirectory,
+  relPrefix: string,
+  depth: number,
+  out: Array<{ uri: string; fileName: string; relKey: string; size: number }>
+): Promise<void> {
+  if (depth > MAX_SCAN_DEPTH) return;
+  const entries = dir.list();
+  for (const item of entries) {
+    const name = (item.name || extractFileNameFromUri(item.uri)).trim();
+    if (!name || name.startsWith('.')) continue;
+    const isSubDir = item instanceof ModernDirectory || typeof (item as ModernDirectory).list === 'function';
+    if (isSubDir) {
+      await collectModernDirectoryRecursive(
+        item as ModernDirectory,
+        relPrefix ? `${relPrefix}/${name}` : name,
+        depth + 1,
+        out
+      );
+    } else {
+      const size = Number((item as ModernFile).size || 0);
+      if (size > 0) {
+        out.push({
+          uri: item.uri,
+          fileName: name,
+          relKey: relPrefix ? `${relPrefix}/${name}` : name,
+          size,
+        });
+      }
+    }
   }
-  const perms = await FileSystem.StorageAccessFramework.requestDirectoryPermissionsAsync();
+}
+
+async function verifyPickedCollectionSource(saved: BackupFolderSource): Promise<BackupFolderSource> {
+  const assets = saved.pickedAssets ?? [];
+  if (assets.length === 0) {
+    return { ...saved, permissionMissing: false, lastError: null, assetCount: 0 };
+  }
+  const backedUpMap = await getBackedUpAssetsMap().catch(() => new Map());
+  let readableUnbacked = 0;
+  let missingUnbacked = 0;
+  for (const asset of assets) {
+    const dedupKey = `picked:${saved.id}:${asset.fileName}:${asset.size}`;
+    if (backedUpMap.has(dedupKey)) {
+      readableUnbacked += 1;
+      continue;
+    }
+    const targetUri = asset.stagedUri || asset.uri;
+    const info = await resolveLocalFileSize(targetUri, asset.size);
+    if (info.exists) {
+      readableUnbacked += 1;
+    } else {
+      missingUnbacked += 1;
+    }
+  }
+  const needsRecovery = readableUnbacked === 0 && missingUnbacked > 0;
+  return {
+    ...saved,
+    assetCount: assets.length,
+    permissionMissing: needsRecovery,
+    lastError: needsRecovery
+      ? 'Picked file access expired before upload. Tap Re-grant to pick those files again.'
+      : null,
+  };
+}
+
+export interface SafPickOutcome {
+  folder: BackupFolderSource | null;
+  cancelled: boolean;
+  error?: string;
+}
+
+export async function pickCustomBackupFolderAndroidWithOutcome(): Promise<SafPickOutcome> {
+  if (Platform.OS !== 'android' || !FileSystem.StorageAccessFramework) {
+    return { folder: null, cancelled: true };
+  }
+  let perms: { granted: boolean; directoryUri?: string };
+  try {
+    perms = await FileSystem.StorageAccessFramework.requestDirectoryPermissionsAsync(
+      DEFAULT_ANDROID_DOCUMENTS_TREE_URI
+    );
+  } catch {
+    perms = await FileSystem.StorageAccessFramework.requestDirectoryPermissionsAsync();
+  }
+
   if (!perms.granted || !perms.directoryUri) {
-    return null;
+    return { folder: null, cancelled: true };
   }
 
   let count = 0;
@@ -485,22 +671,95 @@ export async function pickCustomBackupFolderAndroid(): Promise<BackupFolderSourc
     await collectSafFilesRecursive(perms.directoryUri, 0, new Set(), collected);
     count = collected.length;
   } catch {
-    count = 0;
+    return {
+      folder: null,
+      cancelled: false,
+      error:
+        'Android blocked access to that folder ("Can\'t use this folder"). Pick a subfolder inside Download, Documents, or pick files directly.',
+    };
   }
 
   return {
-    id: perms.directoryUri,
-    name: extractFolderDisplayNameFromSafUri(perms.directoryUri),
-    kind: 'saf_directory',
-    assetCount: count,
-    permissionMissing: false,
-    lastError: null,
+    cancelled: false,
+    folder: {
+      id: perms.directoryUri,
+      name: extractFolderDisplayNameFromSafUri(perms.directoryUri),
+      kind: 'saf_directory',
+      assetCount: count,
+      permissionMissing: false,
+      lastError: null,
+    },
   };
 }
 
-export async function importDocumentsIntoFolder(
+export async function pickCustomBackupFolderAndroid(): Promise<BackupFolderSource | null> {
+  const outcome = await pickCustomBackupFolderAndroidWithOutcome();
+  return outcome.folder;
+}
+
+export async function pickExternalDirectoryIos(): Promise<{
+  folder: BackupFolderSource | null;
+  cancelled: boolean;
+  error?: string;
+}> {
+  if (Platform.OS !== 'ios') {
+    return { folder: null, cancelled: true };
+  }
+  if (typeof ModernDirectory?.pickDirectoryAsync !== 'function') {
+    return {
+      folder: null,
+      cancelled: false,
+      error: 'Native iOS folder picker is unavailable in this build. Use Pick Files to import into a folder.',
+    };
+  }
+  try {
+    const picked = await ModernDirectory.pickDirectoryAsync();
+    if (!picked) {
+      return { folder: null, cancelled: true };
+    }
+    const collected: Array<{ uri: string; fileName: string; relKey: string; size: number }> = [];
+    await collectModernDirectoryRecursive(picked, '', 0, collected);
+    const displayName =
+      (picked.name && picked.name.trim()) ||
+      extractFileNameFromUri(picked.uri) ||
+      'iOS Folder';
+    return {
+      cancelled: false,
+      folder: {
+        id: picked.uri,
+        name: displayName,
+        kind: 'ios_picked_dir',
+        assetCount: collected.length,
+        permissionMissing: false,
+        lastError: null,
+      },
+    };
+  } catch (err) {
+    const rawMsg = String((err as { message?: string })?.message || '');
+    if (rawMsg.toLowerCase().includes('cancel')) {
+      return { folder: null, cancelled: true };
+    }
+    return {
+      folder: null,
+      cancelled: false,
+      error: rawMsg || 'Could not open that iOS folder. Try Pick Files to import files directly.',
+    };
+  }
+}
+
+export interface PendingDocumentImportDraft {
+  folderName: string;
+  assets: DocumentPicker.DocumentPickerAsset[];
+}
+
+export interface PendingCollectionImportDraft {
+  folderName: string;
+  assets: PickedCollectionAsset[];
+}
+
+export async function pickDocumentsDraft(
   targetFolderName = 'Documents Backup'
-): Promise<BackupFolderSource | null> {
+): Promise<PendingDocumentImportDraft | null> {
   const result = await DocumentPicker.getDocumentAsync({
     multiple: true,
     copyToCacheDirectory: true,
@@ -511,6 +770,144 @@ export async function importDocumentsIntoFolder(
     return null;
   }
 
+  const safeName = targetFolderName.replace(/[\\/]/g, '_').trim() || 'Documents Backup';
+  return {
+    folderName: safeName,
+    assets: result.assets,
+  };
+}
+
+export async function pickDocumentsCollectionDraft(
+  targetFolderName = 'Downloads'
+): Promise<PendingCollectionImportDraft | null> {
+  const result = await DocumentPicker.getDocumentAsync({
+    multiple: true,
+    copyToCacheDirectory: true,
+    type: '*/*',
+  });
+
+  if (result.canceled || !result.assets || result.assets.length === 0) {
+    return null;
+  }
+
+  const cleanName = targetFolderName.replace(/[\\/]/g, '_').trim() || 'Downloads';
+  const assets: PickedCollectionAsset[] = result.assets.map((a) => ({
+    uri: a.uri,
+    fileName: a.name || extractFileNameFromUri(a.uri),
+    mimeType: a.mimeType || inferMimeFromFileName(a.name || extractFileNameFromUri(a.uri)),
+    size: Number(a.size || 0),
+  }));
+  return { folderName: cleanName, assets };
+}
+
+export async function pickVisualMediaCollectionDraft(
+  targetFolderName = 'Phone Media'
+): Promise<PendingCollectionImportDraft | null> {
+  const picked = await ImagePicker.launchImageLibraryAsync({
+    mediaTypes: ['images', 'videos'],
+    allowsMultipleSelection: true,
+    quality: 1,
+  });
+
+  if (picked.canceled || !picked.assets || picked.assets.length === 0) {
+    return null;
+  }
+
+  const cleanName = targetFolderName.replace(/[\\/]/g, '_').trim() || 'Phone Media';
+  const assets: PickedCollectionAsset[] = [];
+  for (const item of picked.assets) {
+    const fallbackName =
+      item.type === 'video' ? `video_${Date.now()}.mp4` : `photo_${Date.now()}.jpg`;
+    const fileName = item.fileName || fallbackName;
+    let size = Number(item.fileSize || 0);
+    if (size <= 0) {
+      const info = await resolveLocalFileSize(item.uri);
+      size = info.size;
+    }
+    assets.push({
+      uri: item.uri,
+      fileName,
+      mimeType: item.mimeType || inferMimeFromFileName(fileName, item.type ?? undefined),
+      size,
+    });
+  }
+  return { folderName: cleanName, assets };
+}
+
+export async function commitPickedCollectionFolder(
+  targetFolderName: string,
+  assets: PickedCollectionAsset[],
+  filters?: FolderTypeFilters,
+  existingFolder?: BackupFolderSource
+): Promise<BackupFolderSource> {
+  const cleanName = targetFolderName.replace(/[\\/]/g, '_').trim() || 'Downloads';
+  const slug = cleanName
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '')
+    .slice(0, 32) || `col_${Date.now()}`;
+  const folderId = existingFolder?.kind === 'picked_collection' ? existingFolder.id : `picked_dir:${slug}`;
+
+  const stagingDir = `${PICKED_COLLECTION_STAGING_DIR}${slug}/`;
+  try {
+    const baseInfo = await FileSystem.getInfoAsync(PICKED_COLLECTION_STAGING_DIR);
+    if (!baseInfo.exists) {
+      await FileSystem.makeDirectoryAsync(PICKED_COLLECTION_STAGING_DIR, { intermediates: true });
+    }
+    const dirInfo = await FileSystem.getInfoAsync(stagingDir);
+    if (!dirInfo.exists) {
+      await FileSystem.makeDirectoryAsync(stagingDir, { intermediates: true });
+    }
+  } catch {
+    // Fallback to raw URI if staging dir cannot be created
+  }
+
+  const stagedAssets: PickedCollectionAsset[] = [];
+  for (const asset of assets) {
+    const safeFileName = asset.fileName.replace(/[^a-zA-Z0-9._-]/g, '_');
+    const dest = `${stagingDir}${Date.now()}_${safeFileName}`;
+    let stagedUri: string | null = null;
+    try {
+      await FileSystem.copyAsync({ from: asset.uri, to: dest });
+      const info = await resolveLocalFileSize(dest, asset.size);
+      if (info.exists && info.size > 0) {
+        stagedUri = dest;
+        stagedAssets.push({ ...asset, size: info.size, stagedUri });
+        continue;
+      }
+    } catch {
+      // Keep original URI cleanly if direct copy fails
+    }
+    stagedAssets.push({ ...asset, stagedUri });
+  }
+
+  const previous = existingFolder?.kind === 'picked_collection' ? existingFolder.pickedAssets ?? [] : [];
+  const mergedByKey = new Map<string, PickedCollectionAsset>();
+  for (const prev of previous) {
+    mergedByKey.set(`${prev.fileName}:${prev.size}`, prev);
+  }
+  for (const next of stagedAssets) {
+    mergedByKey.set(`${next.fileName}:${next.size}`, next);
+  }
+  const merged = Array.from(mergedByKey.values());
+
+  return {
+    id: folderId,
+    name: cleanName,
+    kind: 'picked_collection',
+    assetCount: merged.length,
+    permissionMissing: false,
+    lastError: null,
+    filters: filters ?? existingFolder?.filters ?? { ...DEFAULT_FOLDER_FILTERS },
+    pickedAssets: merged,
+  };
+}
+
+export async function commitPickedDocumentsFolder(
+  targetFolderName: string,
+  assets: DocumentPicker.DocumentPickerAsset[],
+  filters?: FolderTypeFilters
+): Promise<BackupFolderSource> {
   await ensureIosFilesBaseDir();
   const safeName = targetFolderName.replace(/[\\/]/g, '_').trim() || 'Documents Backup';
   const dirPath = `${IOS_FILES_BACKUP_DIR}${safeName}/`;
@@ -519,7 +916,7 @@ export async function importDocumentsIntoFolder(
     await FileSystem.makeDirectoryAsync(dirPath, { intermediates: true });
   }
 
-  for (const asset of result.assets) {
+  for (const asset of assets) {
     const dest = `${dirPath}${asset.name || `file_${Date.now()}`}`;
     await FileSystem.copyAsync({ from: asset.uri, to: dest });
   }
@@ -533,7 +930,16 @@ export async function importDocumentsIntoFolder(
     assetCount: collected.length,
     permissionMissing: false,
     lastError: null,
+    filters: filters ?? { ...DEFAULT_FOLDER_FILTERS },
   };
+}
+
+export async function importDocumentsIntoFolder(
+  targetFolderName = 'Documents Backup'
+): Promise<BackupFolderSource | null> {
+  const draft = await pickDocumentsDraft(targetFolderName);
+  if (!draft) return null;
+  return commitPickedDocumentsFolder(draft.folderName, draft.assets);
 }
 
 async function resolveSafeMediaAssetUri(asset: MediaLibrary.Asset): Promise<{
@@ -1122,61 +1528,62 @@ export async function runAutoBackupBatch(params: {
           }
         }
       } else {
-        const mediaTypes: MediaLibrary.MediaTypeValue[] = [];
-        if (config.includePhotos !== false) mediaTypes.push('photo');
-        if (config.includeVideos) mediaTypes.push('video');
-        if (config.includeAudio) mediaTypes.push('audio');
+        for (const albumSource of albumSources) {
+          if (pendingItems.length >= maxAssetsPerRun) break;
+          const albumFilters = resolveFolderFilters(albumSource, config);
+          const mediaTypes: MediaLibrary.MediaTypeValue[] = [];
+          if (albumFilters.photos) mediaTypes.push('photo');
+          if (albumFilters.videos) mediaTypes.push('video');
+          if (albumFilters.audio) mediaTypes.push('audio');
+          if (mediaTypes.length === 0) continue;
 
-        if (mediaTypes.length > 0) {
-          for (const albumSource of albumSources) {
-            if (pendingItems.length >= maxAssetsPerRun) break;
-            const st = statsByFolderKey.get(`${albumSource.kind}:${albumSource.id}`)!;
+          const st = statsByFolderKey.get(`${albumSource.kind}:${albumSource.id}`)!;
 
-            let afterCursor: string | undefined = undefined;
-            let hasNextPage = true;
-            let albumError: string | null = null;
+          let afterCursor: string | undefined = undefined;
+          let hasNextPage = true;
+          let albumError: string | null = null;
 
-            while (hasNextPage && pendingItems.length < maxAssetsPerRun) {
-              try {
-                const page = await MediaLibrary.getAssetsAsync({
-                  first: MEDIA_PAGE_SIZE,
-                  after: afterCursor,
-                  album: albumSource.id,
-                  mediaType: mediaTypes,
-                  sortBy: [[MediaLibrary.SortBy.creationTime, false]],
-                });
+          while (hasNextPage && pendingItems.length < maxAssetsPerRun) {
+            try {
+              const page = await MediaLibrary.getAssetsAsync({
+                first: MEDIA_PAGE_SIZE,
+                after: afterCursor,
+                album: albumSource.id,
+                mediaType: mediaTypes,
+                sortBy: [[MediaLibrary.SortBy.creationTime, false]],
+              });
 
-                for (const asset of page.assets) {
-                  st.scannedCount += 1;
-                  const dedupKey = `ml:${asset.id}`;
-                  if (enqueuedKeys.has(dedupKey)) {
-                    st.skippedCount += 1;
-                    skippedCount += 1;
-                    continue;
-                  }
+              for (const asset of page.assets) {
+                st.scannedCount += 1;
+                const dedupKey = `ml:${asset.id}`;
+                if (enqueuedKeys.has(dedupKey)) {
+                  st.skippedCount += 1;
+                  skippedCount += 1;
+                  continue;
+                }
 
-                  const resolved = await resolveSafeMediaAssetUri(asset);
-                  if (!resolved) {
-                    st.skippedCount += 1;
-                    skippedCount += 1;
-                    continue;
-                  }
+                const resolved = await resolveSafeMediaAssetUri(asset);
+                if (!resolved) {
+                  st.skippedCount += 1;
+                  skippedCount += 1;
+                  continue;
+                }
 
-                  const fileName =
-                    asset.filename ||
-                    `media_${asset.id}.${
-                      asset.mediaType === 'video'
-                        ? 'mp4'
-                        : asset.mediaType === 'audio'
-                        ? 'mp3'
-                        : 'jpg'
-                    }`;
-                  const mimeType = inferMimeFromFileName(fileName, asset.mediaType);
-                  if (!isCategoryAllowed(mimeType, fileName, config)) {
-                    st.skippedCount += 1;
-                    skippedCount += 1;
-                    continue;
-                  }
+                const fileName =
+                  asset.filename ||
+                  `media_${asset.id}.${
+                    asset.mediaType === 'video'
+                      ? 'mp4'
+                      : asset.mediaType === 'audio'
+                      ? 'mp3'
+                      : 'jpg'
+                  }`;
+                const mimeType = inferMimeFromFileName(fileName, asset.mediaType);
+                if (!isCategoryAllowed(mimeType, fileName, albumFilters)) {
+                  st.skippedCount += 1;
+                  skippedCount += 1;
+                  continue;
+                }
 
                   const fileInfo = await resolveLocalFileSize(resolved.uri, resolved.reportedSize);
                   if (!resolved.needsTempCopy && (!fileInfo.exists || fileInfo.size <= 0)) {
@@ -1246,7 +1653,6 @@ export async function runAutoBackupBatch(params: {
           }
         }
       }
-    }
 
     // 2. Scan Android SAF Directories Recursively
     const safSources = sources.filter((s) => s.kind === 'saf_directory');
@@ -1262,10 +1668,11 @@ export async function runAutoBackupBatch(params: {
           safSource.lastError = null;
           safSource.assetCount = safEntries.length;
 
+          const safFilters = resolveFolderFilters(safSource, config);
           for (const entry of safEntries) {
             st.scannedCount += 1;
             const mimeType = inferMimeFromFileName(entry.fileName);
-            if (!isCategoryAllowed(mimeType, entry.fileName, config)) {
+            if (!isCategoryAllowed(mimeType, entry.fileName, safFilters)) {
               st.skippedCount += 1;
               skippedCount += 1;
               continue;
@@ -1343,10 +1750,11 @@ export async function runAutoBackupBatch(params: {
           iosSource.permissionMissing = false;
           iosSource.lastError = null;
 
+          const iosFilters = resolveFolderFilters(iosSource, config);
           for (const entry of iosEntries) {
             st.scannedCount += 1;
             const mimeType = inferMimeFromFileName(entry.fileName);
-            if (!isCategoryAllowed(mimeType, entry.fileName, config)) {
+            if (!isCategoryAllowed(mimeType, entry.fileName, iosFilters)) {
               st.skippedCount += 1;
               skippedCount += 1;
               continue;
@@ -1396,16 +1804,165 @@ export async function runAutoBackupBatch(params: {
       }
     }
 
+    // 4. Scan Native iOS Picked External Directories (Files App / iCloud Drive / Downloads)
+    const iosPickedSources = sources.filter((s) => s.kind === 'ios_picked_dir');
+    if (Platform.OS === 'ios' && iosPickedSources.length > 0) {
+      for (const iosPickedSource of iosPickedSources) {
+        if (pendingItems.length >= maxAssetsPerRun) break;
+        const st = statsByFolderKey.get(`${iosPickedSource.kind}:${iosPickedSource.id}`)!;
+        try {
+          const entries: Array<{ uri: string; fileName: string; relKey: string; size: number }> = [];
+          await collectModernDirectoryRecursive(
+            new ModernDirectory(iosPickedSource.id),
+            '',
+            0,
+            entries
+          );
+          iosPickedSource.assetCount = entries.length;
+          iosPickedSource.permissionMissing = false;
+          iosPickedSource.lastError = null;
+
+          const filters = resolveFolderFilters(iosPickedSource, config);
+          for (const entry of entries) {
+            st.scannedCount += 1;
+            const mimeType = inferMimeFromFileName(entry.fileName);
+            if (!isCategoryAllowed(mimeType, entry.fileName, filters)) {
+              st.skippedCount += 1;
+              skippedCount += 1;
+              continue;
+            }
+
+            const dedupKey = `ios_ext:${iosPickedSource.id}:${entry.relKey}`;
+            const fingerprint = buildLocalAssetFingerprint({ fileSize: entry.size });
+            const existingRecord = backedUpMap.get(dedupKey);
+            const disposition = detectBackupAssetDisposition(existingRecord, fingerprint);
+            if (disposition === 'skip' || enqueuedKeys.has(dedupKey)) {
+              st.skippedCount += 1;
+              skippedCount += 1;
+              continue;
+            }
+            if (pendingItems.length >= maxAssetsPerRun) break;
+            const category = classifyMimeType(mimeType, entry.fileName);
+            enqueuedKeys.add(dedupKey);
+            pendingItems.push({
+              dedupKey,
+              folderId: iosPickedSource.id,
+              folderName: iosPickedSource.name,
+              folderKind: 'ios_picked_dir',
+              sourceUri: entry.uri,
+              fileName: entry.fileName,
+              mimeType,
+              fileSize: entry.size,
+              needsTempCopy: true,
+              mediaTypeHint: category === 'image' ? 'photo' : category,
+              fingerprint,
+              isUpdate: disposition === 'update',
+              existingFileId: existingRecord?.fileId,
+            });
+          }
+        } catch {
+          const msg =
+            'iOS folder access expired after app restart. Open Folder Scanner and tap Re-grant.';
+          iosPickedSource.permissionMissing = true;
+          iosPickedSource.lastError = msg;
+          st.permissionMissing = true;
+          st.lastError = msg;
+        }
+      }
+    }
+
+    // 5. Scan Direct Picked File & Photo Collections (Android & iOS)
+    const pickedSources = sources.filter((s) => s.kind === 'picked_collection');
+    for (const pickedSource of pickedSources) {
+      if (pendingItems.length >= maxAssetsPerRun) break;
+      const st = statsByFolderKey.get(`${pickedSource.kind}:${pickedSource.id}`)!;
+      const assets = pickedSource.pickedAssets ?? [];
+      pickedSource.assetCount = assets.length;
+      const filters = resolveFolderFilters(pickedSource, config);
+      let unbackedReadable = 0;
+      let unbackedMissing = 0;
+
+      for (const asset of assets) {
+        st.scannedCount += 1;
+        const mimeType = asset.mimeType || inferMimeFromFileName(asset.fileName);
+        if (!isCategoryAllowed(mimeType, asset.fileName, filters)) {
+          st.skippedCount += 1;
+          skippedCount += 1;
+          continue;
+        }
+        const dedupKey = `picked:${pickedSource.id}:${asset.fileName}:${asset.size}`;
+        const fingerprint = buildLocalAssetFingerprint({ fileSize: asset.size });
+        const existingRecord = backedUpMap.get(dedupKey);
+        const disposition = detectBackupAssetDisposition(existingRecord, fingerprint);
+        if (disposition === 'skip' || enqueuedKeys.has(dedupKey)) {
+          st.skippedCount += 1;
+          skippedCount += 1;
+          continue;
+        }
+
+        const effectiveUri = asset.stagedUri || asset.uri;
+        const sizeInfo = await resolveLocalFileSize(effectiveUri, asset.size);
+        if (!sizeInfo.exists) {
+          unbackedMissing += 1;
+          continue;
+        }
+        unbackedReadable += 1;
+        if (pendingItems.length >= maxAssetsPerRun) break;
+
+        const category = classifyMimeType(mimeType, asset.fileName);
+        enqueuedKeys.add(dedupKey);
+        pendingItems.push({
+          dedupKey,
+          folderId: pickedSource.id,
+          folderName: pickedSource.name,
+          folderKind: 'picked_collection',
+          sourceUri: effectiveUri,
+          fileName: asset.fileName,
+          mimeType,
+          fileSize: sizeInfo.size > 0 ? sizeInfo.size : asset.size,
+          needsTempCopy: !effectiveUri.startsWith('file://'),
+          mediaTypeHint: category === 'image' ? 'photo' : category,
+          fingerprint,
+          isUpdate: disposition === 'update',
+          existingFileId: existingRecord?.fileId,
+        });
+      }
+
+      if (unbackedReadable === 0 && unbackedMissing > 0) {
+        const msg = 'Picked file access expired. Open Folder Scanner and tap Re-grant.';
+        pickedSource.permissionMissing = true;
+        pickedSource.lastError = msg;
+        st.permissionMissing = true;
+        st.lastError = msg;
+      } else {
+        pickedSource.permissionMissing = false;
+        pickedSource.lastError = null;
+      }
+    }
+
+    const stagedCleanupMap = new Map<string, string>();
+    for (const ps of pickedSources) {
+      for (const a of ps.pickedAssets ?? []) {
+        if (a.stagedUri) {
+          stagedCleanupMap.set(`picked:${ps.id}:${a.fileName}:${a.size}`, a.stagedUri);
+        }
+      }
+    }
+
     const queueResult = await runUploadQueue({
       channel,
       items: pendingItems,
       config,
       hooks: { onAssetProgress, onFolderReady, onFileUploaded },
-      onItemSuccess: (item) => {
+      onItemSuccess: async (item) => {
         const st = statsByFolderKey.get(`${item.folderKind}:${item.folderId}`);
         if (st) {
           st.uploadedCount += 1;
           if (item.isUpdate) st.updatedCount = (st.updatedCount || 0) + 1;
+        }
+        const stagedToDelete = stagedCleanupMap.get(item.dedupKey);
+        if (stagedToDelete) {
+          await FileSystem.deleteAsync(stagedToDelete, { idempotent: true }).catch(() => undefined);
         }
       },
       onItemFailure: async (item, err, readableErr) => {

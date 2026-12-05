@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
+  ActivityIndicator,
   View,
   Text,
   ScrollView,
@@ -28,7 +29,8 @@ import { FileActionsHost, type FileActionStage } from '../../components/files/Fi
 import { ViewModeToggle } from '../../components/files/ViewModeToggle';
 import { PendingSection } from '../../components/uploads/PendingSection';
 import { useViewStore } from '../../stores/viewStore';
-import type { VaultFile } from '../../types/domain';
+import type { FileCategoryFilter, VaultFile } from '../../types/domain';
+import { matchesFileCategory } from '../../utils/formatters';
 import { EmptyState } from '../../components/common/EmptyState';
 import { FolderPickerModal } from '../../components/common/FolderPickerModal';
 import { ConfirmationModal } from '../../components/common/ConfirmationModal';
@@ -40,6 +42,15 @@ import {
   pickVisualMediaAssets,
 } from '../../utils/mediaPickers';
 import { useAppTheme } from '../../theme/tokens';
+
+const CATEGORY_CHIPS: ReadonlyArray<{ key: FileCategoryFilter; label: string }> = [
+  { key: 'all', label: 'All' },
+  { key: 'image', label: 'Photos' },
+  { key: 'video', label: 'Videos' },
+  { key: 'pdf', label: 'PDFs' },
+  { key: 'document', label: 'Docs' },
+  { key: 'audio', label: 'Audio' },
+];
 
 export default function FilesScreen() {
   const router = useRouter();
@@ -62,7 +73,9 @@ export default function FilesScreen() {
     purgeFile,
     hasMoreRemote,
     loadingMoreFiles,
+    loadMoreError,
     loadMoreFiles,
+    retryLoadMoreFiles,
     syncWithChannel,
     queueAndUploadFile,
     batchPrefetchThumbnails,
@@ -73,6 +86,7 @@ export default function FilesScreen() {
   const [showNewFolder, setShowNewFolder] = useState(false);
   const [subView, setSubView] = useState<'all' | 'trash'>('all');
   const isAllView: boolean = subView !== 'trash';
+  const [categoryFilter, setCategoryFilter] = useState<FileCategoryFilter>('all');
   const [prefixFilter, setPrefixFilter] = useState('');
   const [suffixFilter, setSuffixFilter] = useState('');
   const [moveModalOpen, setMoveModalOpen] = useState(false);
@@ -87,20 +101,33 @@ export default function FilesScreen() {
   const gridColumns = screenWidth >= 900 ? 6 : screenWidth >= 600 ? 5 : 3;
   const tileSize = Math.floor((screenWidth - 4) / gridColumns);
 
-  const rootFolders = folders.filter(
-    (f) => f.id !== 'root' && (!f.parent_id || f.parent_id === 'root')
+  const rootFolders = useMemo(
+    () => folders.filter((f) => f.id !== 'root' && (!f.parent_id || f.parent_id === 'root')),
+    [folders]
   );
+
+  const rootFileCount = useMemo(
+    () => files.filter((f) => !f.folder_id || f.folder_id === 'root').length,
+    [files]
+  );
+
+  const hasActiveFilter =
+    categoryFilter !== 'all' || prefixFilter.trim().length > 0 || suffixFilter.trim().length > 0;
 
   const filteredActiveFiles = useMemo(() => {
     const pfx = prefixFilter.trim().toLowerCase();
     const sfx = suffixFilter.trim().toLowerCase();
     return files.filter((f) => {
+      if (!hasActiveFilter && f.folder_id && f.folder_id !== 'root') {
+        return false;
+      }
+      if (!matchesFileCategory(f, categoryFilter)) return false;
       const name = (f.file_name || '').toLowerCase();
       if (pfx && !name.startsWith(pfx) && !name.includes(pfx)) return false;
       if (sfx && !name.endsWith(sfx)) return false;
       return true;
     });
-  }, [files, prefixFilter, suffixFilter]);
+  }, [files, hasActiveFilter, categoryFilter, prefixFilter, suffixFilter]);
 
   const allFilteredSelected =
     filteredActiveFiles.length > 0 &&
@@ -111,11 +138,21 @@ export default function FilesScreen() {
     clearSelection();
   };
 
+  const prefetchTargetKey = useMemo(
+    () =>
+      filteredActiveFiles
+        .filter((f) => !f.thumbnail_path && f.telegram_message_id > 0)
+        .slice(0, 50)
+        .map((f) => f.id)
+        .join(','),
+    [filteredActiveFiles]
+  );
+
   useEffect(() => {
     if (channel && isAllView && filteredActiveFiles.length > 0) {
       void batchPrefetchThumbnails(channel, filteredActiveFiles);
     }
-  }, [channel, subView, filteredActiveFiles.length, batchPrefetchThumbnails]);
+  }, [channel, isAllView, prefetchTargetKey, batchPrefetchThumbnails]);
 
   const handleCreateFolder = async () => {
     if (!newFolderName.trim() || !channel) return;
@@ -137,9 +174,11 @@ export default function FilesScreen() {
     setActionStage('menu');
   }, []);
   const handleEndReached = useCallback(() => {
-    if (subView !== 'all' || !hasMoreRemote || loadingMoreFiles || !channel) return;
+    if (subView !== 'all' || !hasMoreRemote || loadingMoreFiles || Boolean(loadMoreError) || !channel) {
+      return;
+    }
     void loadMoreFiles(channel);
-  }, [subView, hasMoreRemote, loadingMoreFiles, channel, loadMoreFiles]);
+  }, [subView, hasMoreRemote, loadingMoreFiles, loadMoreError, channel, loadMoreFiles]);
 
   const handlePickDocuments = async () => {
     if (!channel) return;
@@ -214,7 +253,7 @@ export default function FilesScreen() {
         <View className="flex-row gap-2 my-2">
           {(
             [
-              ['all', `All (${filteredActiveFiles.length})`],
+              ['all', `All (${hasActiveFilter ? filteredActiveFiles.length : rootFileCount})`],
               ['trash', `Trash (${trashedFiles.length})`],
             ] as const
           ).map(([key, label]) => {
@@ -245,6 +284,35 @@ export default function FilesScreen() {
             );
           })}
         </View>
+
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} className="mb-2.5">
+          <View className="flex-row gap-2 py-0.5">
+            {CATEGORY_CHIPS.map((chip) => {
+              const active = categoryFilter === chip.key;
+              return (
+                <Pressable
+                  key={chip.key}
+                  onPress={() => setCategoryFilter(chip.key)}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: active }}
+                  className={`px-3.5 min-h-[36px] justify-center rounded-xl border ${
+                    active
+                      ? 'bg-sky-600 border-sky-600'
+                      : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800'
+                  }`}
+                >
+                  <Text
+                    className={`text-xs font-semibold ${
+                      active ? 'text-white' : 'text-slate-700 dark:text-slate-300'
+                    }`}
+                  >
+                    {chip.label}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+        </ScrollView>
 
         {syncNotice ? (
           <View className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-3 mb-3">
@@ -364,7 +432,7 @@ export default function FilesScreen() {
         ) : null}
 
 
-            {rootFolders.length > 0 ? (
+            {!hasActiveFilter && rootFolders.length > 0 ? (
               <View className="mb-4">
                 <Text className="text-sm font-medium text-slate-600 dark:text-slate-400 mb-2 px-1">Folders</Text>
                 <View className="flex-row flex-wrap" style={{ marginHorizontal: -4 }}>
@@ -384,35 +452,57 @@ export default function FilesScreen() {
               </View>
               <PendingSection folderId={null} mode={viewMode} tileSize={tileSize} />
               {filteredActiveFiles.length > 0 ? (
-                <Text className="text-sm font-medium text-slate-600 dark:text-slate-400 mb-1 px-4">Files</Text>
+                <Text className="text-sm font-medium text-slate-600 dark:text-slate-400 mb-1 px-4">
+                  {hasActiveFilter ? 'Matching Files' : 'Root Files'}
+                </Text>
               ) : null}
             </View>
           }
           empty={
-            rootFolders.length === 0 ? (
+            hasActiveFilter || rootFolders.length === 0 ? (
               <EmptyState
                 icon={<FolderIcon size={22} color={colors.textSecondary} />}
-                title="Your Cloud Drive is Empty"
-                description="Create a folder or upload documents, photos, and videos directly to your private Telegram channel."
+                title={hasActiveFilter ? 'No Matching Files' : 'Your Cloud Drive is Empty'}
+                description={
+                  hasActiveFilter
+                    ? 'No files across your folders match this category or text filter.'
+                    : 'Create a folder or upload documents, photos, and videos directly to your private Telegram channel.'
+                }
               />
             ) : null
           }
           footer={
-            hasMoreRemote && channel ? (
-              <View className="px-4 pt-2">
-            {hasMoreRemote && channel ? (
-              <Pressable
-                disabled={loadingMoreFiles}
-                onPress={() => void loadMoreFiles(channel)}
-                className="min-h-[48px] justify-center mb-8 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 items-center"
-              >
-                <Text className="text-xs font-semibold text-sky-700 dark:text-sky-400">
-                  {loadingMoreFiles
-                    ? 'Fetching older files...'
-                    : 'Load More Files from Telegram'}
-                </Text>
-              </Pressable>
-            ) : null}
+            channel && (hasMoreRemote || loadingMoreFiles || Boolean(loadMoreError)) ? (
+              <View className="px-4 pt-3 pb-6">
+                {loadingMoreFiles ? (
+                  <View className="min-h-[48px] flex-row items-center justify-center rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 px-4">
+                    <ActivityIndicator size="small" color={colors.primary} />
+                    <Text className="text-xs font-semibold text-slate-700 dark:text-slate-200 ml-2.5">
+                      Fetching next 50 items from Telegram...
+                    </Text>
+                  </View>
+                ) : loadMoreError ? (
+                  <View className="rounded-2xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 p-3 flex-row items-center justify-between">
+                    <Text numberOfLines={2} className="text-xs text-rose-800 dark:text-rose-200 flex-1 mr-3">
+                      {loadMoreError}
+                    </Text>
+                    <Pressable
+                      onPress={() => void retryLoadMoreFiles(channel)}
+                      className="px-3.5 min-h-[40px] justify-center rounded-xl bg-rose-600"
+                    >
+                      <Text className="text-xs font-semibold text-white">Retry</Text>
+                    </Pressable>
+                  </View>
+                ) : hasMoreRemote ? (
+                  <Pressable
+                    onPress={() => void loadMoreFiles(channel)}
+                    className="min-h-[48px] justify-center rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 items-center"
+                  >
+                    <Text className="text-xs font-semibold text-sky-700 dark:text-sky-400">
+                      Load Next 50 from Telegram
+                    </Text>
+                  </Pressable>
+                ) : null}
               </View>
             ) : null
           }
@@ -452,7 +542,7 @@ export default function FilesScreen() {
         <View className="flex-row gap-2 my-2">
           {(
             [
-              ['all', `All (${filteredActiveFiles.length})`],
+              ['all', `All (${hasActiveFilter ? filteredActiveFiles.length : rootFileCount})`],
               ['trash', `Trash (${trashedFiles.length})`],
             ] as const
           ).map(([key, label]) => {

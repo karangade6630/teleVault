@@ -19,6 +19,7 @@ val Sky200 = Color(0xFFBAE6FD)
 val Sky500 = Color(0xFF0EA5E9)
 val Sky600 = Color(0xFF0284C7)
 val Sky700 = Color(0xFF0369A1)
+val Sky800 = Color(0xFF075985)
 
 val Emerald50 = Color(0xFFECFDF5)
 val Emerald200 = Color(0xFFA7F3D0)

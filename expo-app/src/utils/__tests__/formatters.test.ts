@@ -153,7 +153,14 @@ test('toTelegramBuffer normalizes Uint8Array, ArrayBuffer, and foreign Buffer in
   assert.deepEqual(Array.from(b3), [1, 2, 3]);
 });
 
-import { formatDriveDate } from '../formatters';
+import {
+  formatDriveDate,
+  classifyDetailedMediaKind,
+  matchesFileCategory,
+  getEffectiveCaptureTimestamp,
+  groupFilesByMonthYear,
+} from '../formatters';
+import type { VaultFile } from '../../types/domain';
 
 test('formatDriveDate gives Drive-style labels', () => {
   const now = new Date(2026, 11, 1, 10, 0, 0);
@@ -164,3 +171,68 @@ test('formatDriveDate gives Drive-style labels', () => {
   assert.equal(formatDriveDate('not-a-date', now), '');
   assert.equal(formatDriveDate(null, now), '');
 });
+
+function makeTestFile(overrides: Partial<VaultFile>): VaultFile {
+  return {
+    id: 'f1',
+    folder_id: 'root',
+    file_name: 'photo.jpg',
+    mime_type: 'image/jpeg',
+    file_size: 100,
+    telegram_message_id: 10,
+    telegram_channel_id: 'ch1',
+    checksum: 'chk',
+    thumbnail_path: null,
+    uploaded_at: '2026-11-15T10:00:00.000Z',
+    updated_at: '2026-11-15T10:00:00.000Z',
+    deleted_at: null,
+    sync_status: 'synced',
+    cacheControl: '',
+    customMetadata: {},
+    temporaryHold: false,
+    sourceType: 'app',
+    mediaKind: 'photo',
+    ...overrides,
+  };
+}
+
+test('classifyDetailedMediaKind and matchesFileCategory separate PDFs, Docs, and Other', () => {
+  assert.equal(classifyDetailedMediaKind('application/pdf', 'invoice.pdf'), 'pdf');
+  assert.equal(classifyDetailedMediaKind('text/plain', 'notes.txt'), 'document');
+  assert.equal(classifyDetailedMediaKind('application/zip', 'archive.zip'), 'other');
+  assert.equal(matchesFileCategory(makeTestFile({ file_name: 'invoice.pdf', mime_type: 'application/pdf' }), 'pdf'), true);
+  assert.equal(matchesFileCategory(makeTestFile({ file_name: 'invoice.pdf', mime_type: 'application/pdf' }), 'document'), false);
+  assert.equal(matchesFileCategory(makeTestFile({ file_name: 'notes.txt', mime_type: 'text/plain' }), 'document'), true);
+});
+
+test('groupFilesByMonthYear groups by capture metadata falling back to uploaded_at', () => {
+  const f1 = makeTestFile({
+    id: 'f1',
+    uploaded_at: '2026-12-02T12:00:00.000Z',
+    customMetadata: { capture_date: '2026-10-05T08:00:00.000Z' },
+  });
+  const f2 = makeTestFile({
+    id: 'f2',
+    uploaded_at: '2026-12-03T12:00:00.000Z',
+    customMetadata: {},
+  });
+  const f3 = makeTestFile({
+    id: 'f3',
+    uploaded_at: '2026-10-20T12:00:00.000Z',
+    customMetadata: {},
+  });
+
+  assert.equal(getEffectiveCaptureTimestamp(f1), Date.parse('2026-10-05T08:00:00.000Z'));
+
+  const descGroups = groupFilesByMonthYear([f1, f2, f3], 'desc');
+  assert.equal(descGroups.length, 2);
+  assert.equal(descGroups[0]?.label, 'December 2026');
+  assert.deepEqual(descGroups[0]?.files.map((f) => f.id), ['f2']);
+  assert.equal(descGroups[1]?.label, 'October 2026');
+  assert.deepEqual(descGroups[1]?.files.map((f) => f.id), ['f1', 'f3']);
+
+  const ascGroups = groupFilesByMonthYear([f1, f2, f3], 'asc');
+  assert.equal(ascGroups[0]?.label, 'October 2026');
+  assert.equal(ascGroups[1]?.label, 'December 2026');
+});
+
