@@ -281,10 +281,18 @@ data class FolderFilterSettings(
 }
 
 @Serializable
+enum class FolderSourceKind {
+    SAF_TREE,
+    PICKED_FILES,
+    APP_STORAGE
+}
+
+@Serializable
 data class BackupFolderSource(
     val uriString: String,
     val name: String,
     val selected: Boolean = true,
+    val sourceKind: FolderSourceKind = FolderSourceKind.SAF_TREE,
     val filters: FolderFilterSettings = FolderFilterSettings.allSelected(),
     val matchingCount: Int = 0,
     val totalCount: Int = 0,
@@ -301,6 +309,7 @@ data class BackupFolderSource(
 data class FolderBackupStats(
     val folderUriString: String,
     val folderName: String,
+    val sourceKind: FolderSourceKind = FolderSourceKind.SAF_TREE,
     val scannedCount: Int = 0,
     val matchingCount: Int = 0,
     val uploadedCount: Int = 0,

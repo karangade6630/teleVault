@@ -17,6 +17,7 @@ import com.example.data.local.VaultFolderEntity
 import com.example.data.local.VaultQueryBuilder
 import com.example.data.model.BackupFolderSource
 import com.example.data.model.BackupQueueStatus
+import com.example.data.model.ChannelConnectionStatus
 import com.example.data.model.FailedBackupItem
 import com.example.data.model.FolderBackupConfig
 import com.example.data.model.FolderBackupStats
@@ -28,6 +29,7 @@ import com.example.data.model.MediaCategory
 import com.example.data.model.SortOption
 import com.example.data.scanner.DiscoveredPhoneFile
 import com.example.data.scanner.RecursiveSafScanner
+import com.example.data.storage.AndroidBackupStorageService
 import com.example.util.FileClassifier
 import com.example.util.PowerThermalMonitor
 import com.example.util.runCatchingNonCancel
@@ -48,14 +50,20 @@ import java.util.concurrent.atomic.AtomicBoolean
 
 class WaitingForNetworkException(message: String) : Exception(message)
 
+class WaitingForChannelException(message: String) : Exception(message)
+
 class FolderBackupCoordinator(
     private val context: Context,
     private val dao: VaultDao,
     private val prefs: PreferencesRepository,
     private val createCloudFolder: suspend (name: String, parentId: String) -> VaultFolderEntity,
     private val uploadFileToCloudFolder: suspend (uri: Uri, folderId: String, fileIdHint: String) -> VaultFileEntity,
-    private val cancelActiveMtprotoUpload: (fileId: String) -> Unit
+    private val cancelActiveMtprotoUpload: (fileId: String) -> Unit,
+    private val verifyChannelForBackup: suspend () -> ChannelReadinessState = {
+        ChannelReadinessState(ready = true, status = ChannelConnectionStatus.CONNECTED)
+    }
 ) {
+    private val storageService = AndroidBackupStorageService(context)
     private val _backupStatusFlow = MutableStateFlow(FolderBackupStatus())
     val backupStatusFlow: StateFlow<FolderBackupStatus> = _backupStatusFlow.asStateFlow()
 
@@ -91,44 +99,50 @@ class FolderBackupCoordinator(
         initialFilters: FolderFilterSettings? = null,
         replaceFolderUri: String? = null
     ): FolderBackupConfig = withContext(Dispatchers.IO) {
-        val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION
-        runCatchingNonCancel {
-            context.contentResolver.takePersistableUriPermission(treeUri, flags)
+        storageService.isBlockedTreeUri(treeUri)?.let { blockedMsg ->
+            throw IllegalArgumentException(blockedMsg)
         }
-        val uriStr = treeUri.toString()
+        storageService.takePersistableReadPermission(treeUri)
+        val uriStr = storageService.canonicalizeFolderUri(treeUri.toString())
         val doc = DocumentFile.fromTreeUri(context, treeUri)
         val displayName = doc?.name?.takeIf { it.isNotBlank() } ?: "Phone Folder"
 
-        if (replaceFolderUri != null && replaceFolderUri != uriStr) {
+        if (replaceFolderUri != null && storageService.canonicalizeFolderUri(replaceFolderUri) != uriStr) {
             releaseBackupFolderArtifacts(replaceFolderUri)
         }
 
         val updated = prefs.updateBackupConfig { current ->
             val replacedTarget = replaceFolderUri?.let { oldUri ->
-                current.folders.firstOrNull { it.uriString == oldUri }
+                val canonOld = storageService.canonicalizeFolderUri(oldUri)
+                current.folders.firstOrNull { storageService.canonicalizeFolderUri(it.uriString) == canonOld }
             }
-            val existing = current.folders.firstOrNull { it.uriString == uriStr }
+            val existing = current.folders.firstOrNull { storageService.canonicalizeFolderUri(it.uriString) == uriStr }
             val resolvedFilters = initialFilters
                 ?: replacedTarget?.filters
                 ?: existing?.filters
                 ?: current.defaultFilters()
             val resolvedSelected = replacedTarget?.selected ?: existing?.selected ?: true
 
-            val cleanedFolders = if (replaceFolderUri != null && replaceFolderUri != uriStr) {
-                current.folders.filterNot { it.uriString == replaceFolderUri }
+            val cleanedFolders = if (replaceFolderUri != null && storageService.canonicalizeFolderUri(replaceFolderUri) != uriStr) {
+                val canonOld = storageService.canonicalizeFolderUri(replaceFolderUri)
+                current.folders.filterNot { storageService.canonicalizeFolderUri(it.uriString) == canonOld }
             } else {
                 current.folders
             }
 
-            val nextFolders = if (cleanedFolders.any { it.uriString == uriStr }) {
-                cleanedFolders.map { folder ->
-                    if (folder.uriString == uriStr) {
+            // Deduplicate if an un-canonicalized copy already existed
+            val deduped = cleanedFolders.distinctBy { storageService.canonicalizeFolderUri(it.uriString) }
+            val nextFolders = if (deduped.any { storageService.canonicalizeFolderUri(it.uriString) == uriStr }) {
+                deduped.map { folder ->
+                    if (storageService.canonicalizeFolderUri(folder.uriString) == uriStr) {
                         folder.copy(
+                            uriString = uriStr,
                             name = displayName,
                             selected = resolvedSelected,
                             sourceKind = FolderSourceKind.SAF_TREE,
                             filters = resolvedFilters,
                             hasPermission = true,
+                            scanState = FolderScanState.SCANNING,
                             lastError = null
                         )
                     } else {
@@ -136,7 +150,7 @@ class FolderBackupCoordinator(
                     }
                 }
             } else {
-                cleanedFolders + BackupFolderSource(
+                deduped + BackupFolderSource(
                     uriString = uriStr,
                     name = displayName,
                     selected = resolvedSelected,
@@ -148,7 +162,84 @@ class FolderBackupCoordinator(
             }
             current.copy(folders = nextFolders)
         }
+        dao.promoteFolderQueueItemsToPending(uriStr)
+        prefs.clearFailedBackupItems(uriStr)
         scanSingleAndPersist(updated, uriStr)
+    }
+
+    suspend fun createAndRegisterAppBackupFolder(): FolderBackupConfig = withContext(Dispatchers.IO) {
+        val dir = storageService.getOrCreateAppBackupFolder()
+        val uriStr = Uri.fromFile(dir).toString()
+        val updated = prefs.updateBackupConfig { current ->
+            val deduped = current.folders.distinctBy { storageService.canonicalizeFolderUri(it.uriString) }
+            if (deduped.any { it.uriString == uriStr }) {
+                deduped.let { list ->
+                    current.copy(
+                        folders = list.map { f ->
+                            if (f.uriString == uriStr) {
+                                f.copy(
+                                    name = "App Backup Folder",
+                                    sourceKind = FolderSourceKind.APP_BACKUP_FOLDER,
+                                    selected = true,
+                                    hasPermission = true,
+                                    lastError = null
+                                )
+                            } else f
+                        }
+                    )
+                }
+            } else {
+                current.copy(
+                    folders = deduped + BackupFolderSource(
+                        uriString = uriStr,
+                        name = "App Backup Folder",
+                        selected = true,
+                        sourceKind = FolderSourceKind.APP_BACKUP_FOLDER,
+                        filters = current.defaultFilters(),
+                        hasPermission = true,
+                        scanState = FolderScanState.SCANNING
+                    )
+                )
+            }
+        }
+        dao.promoteFolderQueueItemsToPending(uriStr)
+        prefs.clearFailedBackupItems(uriStr)
+        scanSingleAndPersist(updated, uriStr)
+    }
+
+    suspend fun checkFolderPermissionsNow(): FolderBackupConfig = withContext(Dispatchers.IO) {
+        val current = prefs.backupConfig.first()
+        if (current.folders.isEmpty()) return@withContext current
+        var anyRestored = false
+        val updatedFolders = current.folders.map { folder ->
+            val access = storageService.checkFolderAccess(folder.uriString, folder.name, folder.sourceKind)
+            if (access.hasAccess) {
+                if (!folder.hasPermission) {
+                    anyRestored = true
+                    dao.promoteFolderQueueItemsToPending(folder.uriString)
+                    prefs.clearFailedBackupItems(folder.uriString)
+                }
+                folder.copy(
+                    name = access.displayName,
+                    hasPermission = true,
+                    scanState = if (folder.scanState == FolderScanState.PERMISSION_REQUIRED) FolderScanState.READY else folder.scanState,
+                    lastError = null
+                )
+            } else {
+                folder.copy(
+                    hasPermission = false,
+                    scanState = FolderScanState.PERMISSION_REQUIRED,
+                    lastError = access.errorReason
+                )
+            }
+        }
+        val nextCfg = prefs.updateBackupConfig { latest ->
+            latest.copy(
+                folders = updatedFolders,
+                lastFolderStats = updatedFolders.toFolderStatsList()
+            )
+        }
+        if (anyRestored) refreshFolderCountsInConfig() else nextCfg
     }
 
     suspend fun registerPickedFilesBackupFolder(
@@ -656,8 +747,34 @@ class FolderBackupCoordinator(
 
             val runnableStatuses = listOf(
                 BackupQueueStatus.PENDING.name,
-                BackupQueueStatus.WAITING_FOR_NETWORK.name
+                BackupQueueStatus.WAITING_FOR_NETWORK.name,
+                BackupQueueStatus.WAITING_FOR_CHANNEL.name,
+                BackupQueueStatus.WAITING_FOR_FOLDER_PERMISSION.name
             )
+            val channelReadiness = verifyChannelForBackup()
+            if (!channelReadiness.ready) {
+                val msg = channelReadiness.message ?: "No Telegram channel connected."
+                if (channelReadiness.status != ChannelConnectionStatus.OFFLINE_UNVERIFIED) {
+                    dao.moveActiveQueueToWaitingForChannel(msg)
+                }
+                refreshFolderCountsInConfig()
+                publishAndEmit(
+                    FolderBackupStatus(
+                        running = false,
+                        scanning = false,
+                        backgroundActive = false,
+                        lastError = msg,
+                        message = msg
+                    ),
+                    onProgress
+                )
+                return@withContext FolderBackupResult(
+                    deferredReason = msg,
+                    lastError = msg,
+                    folderStats = scannedConfig.lastFolderStats
+                )
+            }
+
             val nowMs = System.currentTimeMillis()
             val selectedUris = selectedFolders.map { it.uriString }
             val candidates = dao.getRunnableQueueForFolders(
@@ -707,20 +824,43 @@ class FolderBackupCoordinator(
     ): FolderBackupResult = executionMutex.withLock {
         withContext(Dispatchers.IO) {
             cancelRequested.set(false)
-            val config = prefs.backupConfig.first()
-            val networkIssue = checkNetworkEligibility(config.wifiOnly)
+            val channelReadiness = verifyChannelForBackup()
+            if (!channelReadiness.ready) {
+                val msg = channelReadiness.message ?: "No Telegram channel connected. Connect or create a private channel first."
+                if (channelReadiness.status != ChannelConnectionStatus.OFFLINE_UNVERIFIED) {
+                    dao.moveActiveQueueToWaitingForChannel(msg)
+                    refreshFolderCountsInConfig()
+                }
+                publishAndEmit(
+                    FolderBackupStatus(
+                        running = false,
+                        scanning = false,
+                        lastError = msg,
+                        message = msg
+                    ),
+                    onProgress
+                )
+                return@withContext FolderBackupResult(deferredReason = msg, lastError = msg)
+            }
+
+            val refreshedFoldersConfig = checkFolderPermissionsNow()
+            val networkIssue = checkNetworkEligibility(refreshedFoldersConfig.wifiOnly)
             if (networkIssue != null) {
+                publishAndEmit(FolderBackupStatus(running = false, message = networkIssue), onProgress)
                 return@withContext FolderBackupResult(deferredReason = networkIssue)
             }
-            val powerPause = PowerThermalMonitor.shouldPauseForPowerOrHeat(context, config.pauseOnLowBattery)
+            val powerPause = PowerThermalMonitor.shouldPauseForPowerOrHeat(context, refreshedFoldersConfig.pauseOnLowBattery)
             if (powerPause != null) {
+                publishAndEmit(FolderBackupStatus(running = false, thermalNote = powerPause, message = powerPause), onProgress)
                 return@withContext FolderBackupResult(deferredReason = powerPause)
             }
 
-            val folderMap = config.folders.associateBy { it.uriString }
+            val folderMap = refreshedFoldersConfig.folders.associateBy { it.uriString }
             val candidates = dao.getRunnableQueueBatch(
                 statuses = listOf(
                     BackupQueueStatus.FAILED.name,
+                    BackupQueueStatus.WAITING_FOR_FOLDER_PERMISSION.name,
+                    BackupQueueStatus.WAITING_FOR_CHANNEL.name,
                     BackupQueueStatus.WAITING_FOR_NETWORK.name
                 ),
                 nowMs = Long.MAX_VALUE,
@@ -736,16 +876,75 @@ class FolderBackupCoordinator(
                 if (failed.isEmpty()) {
                     return@withContext FolderBackupResult()
                 }
-                prefs.clearFailedBackupItems()
-                return@withContext FolderBackupResult()
+                val stillFailed = mutableListOf<FailedBackupItem>()
+                for (item in failed) {
+                    val queueRow = dao.getQueueItem(item.signature)
+                    if (queueRow?.status == BackupQueueStatus.UPLOADED) {
+                        continue
+                    }
+                    val folder = folderMap[item.folderUriString]
+                    val access = if (folder != null) {
+                        storageService.checkFolderAccess(folder.uriString, folder.name, folder.sourceKind)
+                    } else null
+                    val readable = RecursiveSafScanner.canReadUri(context, item.itemUriString)
+                    when {
+                        access != null && !access.hasAccess -> {
+                            stillFailed += item.copy(
+                                errorCode = "PERMISSION_REVOKED",
+                                errorReason = access.errorReason ?: "Folder access revoked — tap Re-grant in Scanner.",
+                                retryable = true,
+                                failedAt = System.currentTimeMillis()
+                            )
+                        }
+                        !readable -> {
+                            stillFailed += item.copy(
+                                errorCode = "FILE_MISSING",
+                                errorReason = "Source file is missing or unreadable.",
+                                retryable = false,
+                                failedAt = System.currentTimeMillis()
+                            )
+                        }
+                    }
+                }
+                prefs.saveFailedBackupItems(stillFailed)
+                return@withContext FolderBackupResult(
+                    failedCount = stillFailed.size,
+                    lastError = stillFailed.firstOrNull()?.errorReason
+                )
+            }
+
+            // Re-enable selected failed / waiting items immediately before processing
+            val now = System.currentTimeMillis()
+            candidates.forEach { item ->
+                dao.updateQueueState(
+                    signature = item.signature,
+                    status = BackupQueueStatus.PENDING,
+                    attemptCount = item.attemptCount,
+                    lastError = null,
+                    targetFolderId = item.targetFolderId,
+                    telegramMessageId = item.telegramMessageId,
+                    nextRetryAt = 0L,
+                    updatedAt = now
+                )
             }
 
             val result = processQueueBatch(
                 queueItems = candidates,
-                config = config,
+                config = refreshedFoldersConfig,
                 isBackgroundRun = false,
                 onProgress = onProgress
             )
+            val latestFailed = prefs.failedBackupItems.first()
+            val cleanedFailed = mutableListOf<FailedBackupItem>()
+            for (entry in latestFailed) {
+                val q = dao.getQueueItem(entry.signature)
+                if (q != null && q.status != BackupQueueStatus.UPLOADED) {
+                    cleanedFailed += entry
+                }
+            }
+            if (cleanedFailed.size != latestFailed.size) {
+                prefs.saveFailedBackupItems(cleanedFailed)
+            }
             refreshFolderCountsInConfig()
             result
         }
@@ -822,6 +1021,99 @@ class FolderBackupCoordinator(
                 break
             }
 
+            val channelCheck = verifyChannelForBackup()
+            if (!channelCheck.ready) {
+                val reason = channelCheck.message ?: "No Telegram channel connected."
+                deferredReason = reason
+                waitingCount++
+                if (channelCheck.status != ChannelConnectionStatus.OFFLINE_UNVERIFIED) {
+                    dao.moveActiveQueueToWaitingForChannel(reason)
+                }
+                break
+            }
+
+            val folderAccess = storageService.checkFolderAccess(
+                folderUriString = folderConfig.uriString,
+                folderNameHint = folderConfig.name,
+                sourceKind = folderConfig.sourceKind
+            )
+            if (!folderAccess.hasAccess) {
+                val reason = folderAccess.errorReason ?: "Folder permission revoked — re-grant access in Scanner."
+                prefs.updateBackupConfig { latest ->
+                    latest.copy(
+                        folders = latest.folders.map { f ->
+                            if (f.uriString == item.folderUriString) {
+                                f.copy(
+                                    hasPermission = false,
+                                    scanState = FolderScanState.PERMISSION_REQUIRED,
+                                    lastError = reason
+                                )
+                            } else f
+                        }
+                    )
+                }
+                dao.updateQueueState(
+                    signature = item.signature,
+                    status = BackupQueueStatus.WAITING_FOR_FOLDER_PERMISSION,
+                    attemptCount = item.attemptCount + 1,
+                    lastError = reason,
+                    targetFolderId = item.targetFolderId,
+                    telegramMessageId = item.telegramMessageId,
+                    nextRetryAt = 0L,
+                    updatedAt = System.currentTimeMillis()
+                )
+                prefs.upsertFailedBackupItem(
+                    FailedBackupItem(
+                        signature = item.signature,
+                        folderUriString = item.folderUriString,
+                        folderName = item.folderName,
+                        itemUriString = item.itemUriString,
+                        fileName = item.fileName,
+                        mimeType = item.mimeType,
+                        fileSize = item.fileSize,
+                        errorReason = reason,
+                        errorCode = "PERMISSION_REVOKED",
+                        retryable = true
+                    )
+                )
+                failedCount++
+                waitingCount++
+                lastError = reason
+                continue
+            }
+
+            if (!RecursiveSafScanner.canReadUri(context, item.itemUriString)) {
+                val missingMsg = "Source file is missing or unreadable."
+                dao.updateQueueState(
+                    signature = item.signature,
+                    status = BackupQueueStatus.FAILED,
+                    attemptCount = item.attemptCount + 1,
+                    lastError = missingMsg,
+                    targetFolderId = item.targetFolderId,
+                    telegramMessageId = item.telegramMessageId,
+                    nextRetryAt = Long.MAX_VALUE,
+                    updatedAt = System.currentTimeMillis()
+                )
+                prefs.upsertFailedBackupItem(
+                    FailedBackupItem(
+                        signature = item.signature,
+                        folderUriString = item.folderUriString,
+                        folderName = item.folderName,
+                        itemUriString = item.itemUriString,
+                        fileName = item.fileName,
+                        mimeType = item.mimeType,
+                        fileSize = item.fileSize,
+                        errorReason = missingMsg,
+                        errorCode = "FILE_MISSING",
+                        retryable = false
+                    )
+                )
+                failedCount++
+                completed++
+                lastError = missingMsg
+                continue
+            }
+
             val fileIdHint = "bkp_${UUID.randomUUID().toString().take(8)}"
             activeFileId.value = fileIdHint
 
@@ -895,6 +1187,13 @@ class FolderBackupCoordinator(
                 )
                 activeFileId.value = null
                 throw cancel
+            } catch (waitingChannel: WaitingForChannelException) {
+                val reason = waitingChannel.message ?: "No Telegram channel connected."
+                deferredReason = reason
+                waitingCount++
+                dao.moveActiveQueueToWaitingForChannel(reason)
+                activeFileId.value = null
+                break
             } catch (waiting: WaitingForNetworkException) {
                 deferredReason = waiting.message
                 waitingCount++
@@ -953,23 +1252,33 @@ class FolderBackupCoordinator(
                     }
                 }
 
-                val retryable = !isMissingFile && !isPermissionErr
+                val retryable = !isMissingFile
                 val msg = when {
                     isPermissionErr -> "Folder permission revoked — re-grant access in Scanner."
                     isMissingFile -> "Source file was deleted or moved."
                     else -> err.message ?: "Upload failed"
                 }
+                val errorCode = when {
+                    isPermissionErr -> "PERMISSION_REVOKED"
+                    isMissingFile -> "FILE_MISSING"
+                    else -> "UPLOAD_ERROR"
+                }
+                val nextStatus = if (isPermissionErr) {
+                    BackupQueueStatus.WAITING_FOR_FOLDER_PERMISSION
+                } else {
+                    BackupQueueStatus.FAILED
+                }
                 lastError = msg
                 failedCount++
                 completed++
-                val nextRetry = if (retryable) {
-                    System.currentTimeMillis() + (30_000L shl item.attemptCount.coerceIn(0, 4))
-                } else {
-                    Long.MAX_VALUE
+                val nextRetry = when {
+                    isPermissionErr -> 0L
+                    retryable -> System.currentTimeMillis() + (30_000L shl item.attemptCount.coerceIn(0, 4))
+                    else -> Long.MAX_VALUE
                 }
                 dao.updateQueueState(
                     signature = item.signature,
-                    status = BackupQueueStatus.FAILED,
+                    status = nextStatus,
                     attemptCount = item.attemptCount + 1,
                     lastError = msg,
                     targetFolderId = item.targetFolderId,
@@ -987,6 +1296,7 @@ class FolderBackupCoordinator(
                         mimeType = item.mimeType,
                         fileSize = item.fileSize,
                         errorReason = msg,
+                        errorCode = errorCode,
                         retryable = retryable
                     )
                 )
@@ -1184,9 +1494,15 @@ class FolderBackupCoordinator(
             scanned.count { it.signature in backedUp && FileClassifier.matchesAllowedCategories(it.mimeType, it.fileName, allowed) }
         )
         val waitingCount = queueCounts.filter {
-            it.status == BackupQueueStatus.PENDING.name || it.status == BackupQueueStatus.WAITING_FOR_NETWORK.name
+            it.status == BackupQueueStatus.PENDING.name ||
+                it.status == BackupQueueStatus.WAITING_FOR_NETWORK.name ||
+                it.status == BackupQueueStatus.WAITING_FOR_CHANNEL.name ||
+                it.status == BackupQueueStatus.WAITING_FOR_FOLDER_PERMISSION.name
         }.sumOf { it.itemCount }
-        val failedCount = queueCounts.filter { it.status == BackupQueueStatus.FAILED.name }.sumOf { it.itemCount }
+        val failedCount = queueCounts.filter {
+            it.status == BackupQueueStatus.FAILED.name ||
+                it.status == BackupQueueStatus.WAITING_FOR_FOLDER_PERMISSION.name
+        }.sumOf { it.itemCount }
 
         prefs.updateBackupConfig { latest ->
             val updatedFolders = latest.folders.map {
@@ -1228,7 +1544,11 @@ class FolderBackupCoordinator(
                     }
                 }
                 matches -> {
-                    if (existing == null || existing.status == BackupQueueStatus.SKIPPED || existing.status == BackupQueueStatus.CANCELLED) {
+                    if (existing == null ||
+                        existing.status == BackupQueueStatus.SKIPPED ||
+                        existing.status == BackupQueueStatus.CANCELLED ||
+                        existing.status == BackupQueueStatus.WAITING_FOR_FOLDER_PERMISSION
+                    ) {
                         toUpsert += BackupQueueEntity(
                             signature = file.signature,
                             folderUriString = file.folderUriString,
@@ -1274,9 +1594,15 @@ class FolderBackupCoordinator(
         val uploadedQueue = queueCounts.filter { it.status == BackupQueueStatus.UPLOADED.name }.sumOf { it.itemCount }
         val uploadedSig = discovered.count { it.signature in backedUpSignatures && FileClassifier.matchesAllowedCategories(it.mimeType, it.fileName, allowed) }
         val waiting = queueCounts.filter {
-            it.status == BackupQueueStatus.PENDING.name || it.status == BackupQueueStatus.WAITING_FOR_NETWORK.name
+            it.status == BackupQueueStatus.PENDING.name ||
+                it.status == BackupQueueStatus.WAITING_FOR_NETWORK.name ||
+                it.status == BackupQueueStatus.WAITING_FOR_CHANNEL.name ||
+                it.status == BackupQueueStatus.WAITING_FOR_FOLDER_PERMISSION.name
         }.sumOf { it.itemCount }
-        val failed = queueCounts.filter { it.status == BackupQueueStatus.FAILED.name }.sumOf { it.itemCount }
+        val failed = queueCounts.filter {
+            it.status == BackupQueueStatus.FAILED.name ||
+                it.status == BackupQueueStatus.WAITING_FOR_FOLDER_PERMISSION.name
+        }.sumOf { it.itemCount }
 
         return folder.copy(
             matchingCount = matching,
@@ -1291,6 +1617,8 @@ class FolderBackupCoordinator(
         )
     }
 
+    suspend fun refreshFolderCountsPublic(): FolderBackupConfig = refreshFolderCountsInConfig()
+
     private suspend fun refreshFolderCountsInConfig(): FolderBackupConfig {
         val countsByFolder = dao.getQueueCountsByFolder().groupBy { it.folderUriString }
         return prefs.updateBackupConfig { latest ->
@@ -1298,9 +1626,15 @@ class FolderBackupCoordinator(
                 val rows = countsByFolder[folder.uriString].orEmpty()
                 val uploaded = rows.filter { it.status == BackupQueueStatus.UPLOADED.name }.sumOf { it.itemCount }
                 val waiting = rows.filter {
-                    it.status == BackupQueueStatus.PENDING.name || it.status == BackupQueueStatus.WAITING_FOR_NETWORK.name
+                    it.status == BackupQueueStatus.PENDING.name ||
+                        it.status == BackupQueueStatus.WAITING_FOR_NETWORK.name ||
+                        it.status == BackupQueueStatus.WAITING_FOR_CHANNEL.name ||
+                        it.status == BackupQueueStatus.WAITING_FOR_FOLDER_PERMISSION.name
                 }.sumOf { it.itemCount }
-                val failed = rows.filter { it.status == BackupQueueStatus.FAILED.name }.sumOf { it.itemCount }
+                val failed = rows.filter {
+                    it.status == BackupQueueStatus.FAILED.name ||
+                        it.status == BackupQueueStatus.WAITING_FOR_FOLDER_PERMISSION.name
+                }.sumOf { it.itemCount }
                 folder.copy(
                     uploadedCount = maxOf(folder.uploadedCount, uploaded),
                     waitingCount = waiting,

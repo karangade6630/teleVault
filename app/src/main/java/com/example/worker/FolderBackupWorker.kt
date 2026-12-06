@@ -57,6 +57,13 @@ class FolderBackupWorker(
 
         return try {
             repository.restoreSavedSessionIfPresent()
+            val channelCheck = repository.verifyConnectedChannel(forceRefresh = true)
+            if (!channelCheck.accessible || !channelCheck.canPost) {
+                val reason = channelCheck.message ?: "No Telegram channel connected — backup waiting for channel."
+                repository.saveBackgroundTelemetry(reason)
+                BackupNotificationHelper.cancelLiveProgressNotification(applicationContext)
+                return Result.success()
+            }
             val result = repository.runSelectedFoldersBackup(isBackgroundRun = true) { status ->
                 val nowMs = SystemClock.elapsedRealtime()
                 val shouldUpdate = (status.running || status.scanning) && (
@@ -88,13 +95,15 @@ class FolderBackupWorker(
                 }
                 result.deferredReason != null -> {
                     repository.saveBackgroundTelemetry(result.deferredReason)
+                    val channelDeferred = result.deferredReason.contains("channel", ignoreCase = true) ||
+                        result.deferredReason.contains("permission", ignoreCase = true)
                     if (isManual || result.uploadedCount > 0) {
                         BackupNotificationHelper.notifyBackupPaused(
                             context = applicationContext,
                             reason = result.deferredReason
                         )
                     }
-                    if (runAttemptCount < 4) Result.retry() else Result.success()
+                    if (!channelDeferred && runAttemptCount < 4) Result.retry() else Result.success()
                 }
                 result.uploadedCount > 0 -> {
                     val outcome = if (result.failedCount > 0) {

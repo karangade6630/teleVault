@@ -130,6 +130,8 @@ export async function uploadFileToChannel(params: {
   abortSignal?: AbortSignal;
   resumeFromPart?: number;
   existingTelegramFileId?: string;
+  capturedAt?: string | null;
+  sourceModifiedAt?: string | null;
   /** Parallel part streams for this file (adaptive: higher when charging, lower on low battery). */
   partConcurrency?: number;
 }): Promise<{
@@ -153,6 +155,8 @@ export async function uploadFileToChannel(params: {
     abortSignal,
     resumeFromPart = 0,
     existingTelegramFileId,
+    capturedAt,
+    sourceModifiedAt,
     partConcurrency = DEFAULT_UPLOAD_CONCURRENCY,
   } = params;
 
@@ -345,6 +349,8 @@ export async function uploadFileToChannel(params: {
     fileSize: safeFileSize,
     checksum,
     uploadedAt,
+    capturedAt: capturedAt || undefined,
+    sourceModifiedAt: sourceModifiedAt || undefined,
     temporaryHold: false,
   });
 

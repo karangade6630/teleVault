@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { View, Text, ScrollView, Pressable, ActivityIndicator } from 'react-native';
+import { View, Text, ScrollView, Pressable, ActivityIndicator, KeyboardAvoidingView, Platform } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
   AlertTriangle,
@@ -12,6 +12,7 @@ import {
 } from '../../components/common/icons';
 import { useAuthStore } from '../../stores/authStore';
 import { useDriveStore } from '../../stores/driveStore';
+import { DisconnectedChannelBanner } from '../../components/common/DisconnectedChannelBanner';
 import { LiveBackupSummary } from '../../components/uploads/LiveBackupSummary';
 import { UploadProgressCard } from '../../components/uploads/UploadProgressCard';
 import { EmptyState } from '../../components/common/EmptyState';
@@ -77,8 +78,20 @@ export default function UploadsScreen() {
 
   return (
     <SafeAreaView edges={['top', 'left', 'right']} className="flex-1 bg-slate-50 dark:bg-[#131314]">
-      <ScrollView className="flex-1 px-4 pt-4" contentContainerStyle={{ paddingBottom: 32 }}>
-        <View className="flex-row items-center justify-between">
+      <KeyboardAvoidingView
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        keyboardVerticalOffset={Platform.OS === 'ios' ? 64 : 24}
+        className="flex-1"
+      >
+        <ScrollView
+          className="flex-1 px-4 pt-4"
+          contentContainerStyle={{ paddingBottom: 32 }}
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag"
+          automaticallyAdjustKeyboardInsets
+        >
+          <DisconnectedChannelBanner />
+          <View className="flex-row items-center justify-between">
           <View className="flex-1 mr-3">
             <Text className="text-2xl font-bold text-slate-900 dark:text-slate-50">
               Upload Manager
@@ -322,6 +335,7 @@ export default function UploadsScreen() {
         }
         onClose={() => setScannerOpen(false)}
       />
+      </KeyboardAvoidingView>
     </SafeAreaView>
   );
 }

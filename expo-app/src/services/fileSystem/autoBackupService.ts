@@ -12,7 +12,9 @@ import {
 } from '../../constants/telegram';
 import type {
   AutoBackupConfig,
+  BackupErrorCode,
   BackupFolderSource,
+  ChannelVerificationResult,
   FailedBackupItem,
   FolderBackupStats,
   FolderTypeFilters,
@@ -21,19 +23,22 @@ import type {
   VaultFile,
 } from '../../types/domain';
 import { classifyDetailedMediaKind, classifyMimeType } from '../../utils/formatters';
+import { extractPhotoCapturedAtIso } from '../../utils/exifDate';
 import {
   getBackedUpAssetsMap,
   listFailedBackupItems,
   markAssetBackedUp,
+  promotePermissionRevokedItems,
   recordFailedBackupItem,
   removeFailedBackupItem,
 } from '../database/repositories/backupRepo';
-import { getSavedChannelConfig } from '../telegram/telegramChannel';
+import { getSavedChannelConfig, verifyChannelAccess } from '../telegram/telegramChannel';
 import { getAutoBackupConfig, saveAutoBackupConfig } from '../database/repositories/settingsRepo';
 import { listActiveFolders, upsertFolder } from '../database/repositories/folderRepo';
 import { publishFolderMetadata } from '../telegram/telegramMessages';
 import { uploadFileToChannel } from '../telegram/telegramUpload';
 import {
+  classifyChannelError,
   isAuthInvalidTelegramError,
   isTransientTelegramError,
   normalizeTelegramError,
@@ -79,10 +84,65 @@ const MAX_SCAN_DEPTH = 5;
 const MEDIA_PAGE_SIZE = 100;
 
 export const AUTO_BACKUP_TASK_NAME = 'TELEVAULT_CAMERA_AUTO_BACKUP';
-const IOS_FILES_BACKUP_DIR = `${FileSystem.documentDirectory ?? ''}TeleVaultBackup/`;
+const APP_FILES_BACKUP_DIR = `${FileSystem.documentDirectory ?? ''}TeleVaultBackup/`;
+const IOS_FILES_BACKUP_DIR = APP_FILES_BACKUP_DIR;
 const PICKED_COLLECTION_STAGING_DIR = `${FileSystem.documentDirectory ?? ''}TeleVaultPickedStaging/`;
 const DEFAULT_ANDROID_DOCUMENTS_TREE_URI =
   'content://com.android.externalstorage.documents/document/primary%3ADocuments';
+
+export function isBlockedAndroidSafUri(uri: string): boolean {
+  if (!uri) return false;
+  try {
+    const decoded = decodeURIComponent(uri).toLowerCase();
+    const afterTree = decoded.includes('/tree/')
+      ? decoded.split('/tree/').pop() || decoded
+      : decoded;
+    const cleaned = afterTree.replace(/\/+$/, '').trim();
+    if (
+      cleaned === 'primary:' ||
+      cleaned === 'primary' ||
+      cleaned === 'primary:/' ||
+      cleaned === 'home:'
+    ) {
+      return true;
+    }
+    const rel = cleaned.includes(':') ? cleaned.split(':').pop() || '' : cleaned;
+    const norm = rel.replace(/^\/+|\/+$/g, '');
+    return (
+      norm === '' ||
+      norm === 'download' ||
+      norm === 'downloads' ||
+      norm === 'android' ||
+      norm === 'android/data' ||
+      norm === 'android/obb'
+    );
+  } catch {
+    return false;
+  }
+}
+
+export function classifyBackupErrorCode(err: unknown): BackupErrorCode {
+  if (classifyChannelError(err).fatal) {
+    return 'WAITING_FOR_CHANNEL';
+  }
+  const norm = normalizeTelegramError(err);
+  if (norm.code === 'EMPTY_FILE') return 'EMPTY_FILE';
+  if (norm.code === 'FILE_NOT_FOUND') return 'FILE_MISSING';
+  if (norm.code === 'FLOOD_WAIT' || norm.code === 'NETWORK_TIMEOUT' || isTransientTelegramError(err)) {
+    return 'NETWORK_ERROR';
+  }
+  const raw = String((err as { message?: string })?.message || '').toLowerCase();
+  if (raw.includes('permission') || raw.includes('eacces') || raw.includes('revoked') || raw.includes('expired')) {
+    return 'PERMISSION_REVOKED';
+  }
+  if (raw.includes('file_not_found') || raw.includes('missing') || raw.includes('no such file')) {
+    return 'FILE_MISSING';
+  }
+  if (raw.includes('0-byte') || raw.includes('empty')) {
+    return 'EMPTY_FILE';
+  }
+  return 'TELEGRAM_ERROR';
+}
 
 function inferMimeFromFileName(fileName: string, fallbackMediaType?: string): string {
   const lower = fileName.toLowerCase();
@@ -179,6 +239,10 @@ export function formatActionableBackupError(err: unknown): string {
   if (isAuthInvalidTelegramError(err)) {
     return 'Telegram session expired. Sign in again in Settings to resume uploads.';
   }
+  const chErr = classifyChannelError(err);
+  if (chErr.fatal) {
+    return chErr.message;
+  }
   const norm = normalizeTelegramError(err);
   if (norm.code === 'FLOOD_WAIT') {
     return `Telegram rate limit active (${norm.waitSeconds ?? 10}s). Retry shortly.`;
@@ -204,12 +268,14 @@ export function formatActionableBackupError(err: unknown): string {
 
 export function isRetryableBackupError(err: unknown): boolean {
   if (isAuthInvalidTelegramError(err)) return false;
+  if (classifyChannelError(err).fatal) return true;
   const norm = normalizeTelegramError(err);
-  if (norm.code === 'EMPTY_FILE' || norm.code === 'FILE_NOT_FOUND') return false;
+  if (norm.code === 'EMPTY_FILE') return false;
+  if (norm.code === 'FILE_NOT_FOUND') return true;
   if (norm.code === 'FLOOD_WAIT' || norm.code === 'NETWORK_TIMEOUT') return true;
   if (isTransientTelegramError(err)) return true;
   const raw = String((err as { message?: string })?.message || '').toLowerCase();
-  if (raw.includes('permission') || raw.includes('eacces') || raw.includes('0-byte')) {
+  if (raw.includes('0-byte')) {
     return false;
   }
   return true;
@@ -335,17 +401,33 @@ export async function ensureMirroredBackupFolder(
 
 async function ensureIosFilesBaseDir(): Promise<void> {
   if (!FileSystem.documentDirectory) return;
-  const info = await FileSystem.getInfoAsync(IOS_FILES_BACKUP_DIR);
+  const info = await FileSystem.getInfoAsync(APP_FILES_BACKUP_DIR);
   if (!info.exists) {
-    await FileSystem.makeDirectoryAsync(IOS_FILES_BACKUP_DIR, { intermediates: true });
+    await FileSystem.makeDirectoryAsync(APP_FILES_BACKUP_DIR, { intermediates: true });
   }
+}
+
+export async function ensureAppBackupFolderSource(): Promise<BackupFolderSource> {
+  await ensureIosFilesBaseDir();
+  const collected: Array<{ uri: string; fileName: string; relKey: string; size: number; mtimeMs?: number }> = [];
+  if (APP_FILES_BACKUP_DIR) {
+    await collectIosFilesRecursive(APP_FILES_BACKUP_DIR, '', 0, collected).catch(() => undefined);
+  }
+  return {
+    id: Platform.OS === 'ios' ? 'ios_dir:__root__' : 'app_dir:__root__',
+    name: Platform.OS === 'ios' ? 'TeleVault Files (iOS)' : 'App Backup Folder',
+    kind: Platform.OS === 'ios' ? 'ios_files_dir' : 'app_backup_dir',
+    assetCount: collected.length,
+    permissionMissing: false,
+    lastError: null,
+  };
 }
 
 async function collectSafFilesRecursive(
   dirUri: string,
   depth: number,
   visited: Set<string>,
-  out: Array<{ uri: string; fileName: string; size: number }>
+  out: Array<{ uri: string; fileName: string; size: number; mtimeMs?: number }>
 ): Promise<void> {
   if (depth > MAX_SCAN_DEPTH || visited.has(dirUri)) return;
   visited.add(dirUri);
@@ -360,10 +442,15 @@ async function collectSafFilesRecursive(
 
     let isDir = false;
     let size = 0;
+    let mtimeMs: number | undefined;
     try {
       const info = await FileSystem.getInfoAsync(childUri);
       isDir = Boolean(info.isDirectory);
       size = Number((info as { size?: number }).size || 0);
+      const rawMod = Number((info as { modificationTime?: number }).modificationTime || 0);
+      if (Number.isFinite(rawMod) && rawMod > 0) {
+        mtimeMs = rawMod < 10_000_000_000 ? rawMod * 1000 : rawMod;
+      }
     } catch {
       // Some Android SAF providers throw getInfoAsync on subtree URIs; probe directory safely
       try {
@@ -377,7 +464,7 @@ async function collectSafFilesRecursive(
     if (isDir) {
       await collectSafFilesRecursive(childUri, depth + 1, visited, out).catch(() => undefined);
     } else {
-      out.push({ uri: childUri, fileName, size });
+      out.push({ uri: childUri, fileName, size, mtimeMs });
     }
   }
 }
@@ -386,7 +473,7 @@ async function collectIosFilesRecursive(
   dirUri: string,
   relPrefix: string,
   depth: number,
-  out: Array<{ uri: string; fileName: string; relKey: string; size: number }>
+  out: Array<{ uri: string; fileName: string; relKey: string; size: number; mtimeMs?: number }>
 ): Promise<void> {
   if (depth > MAX_SCAN_DEPTH) return;
   const entries = await FileSystem.readDirectoryAsync(dirUri);
@@ -406,12 +493,20 @@ async function collectIosFilesRecursive(
         );
       } else {
         const size = Number((info as { size?: number }).size || 0);
+        const rawMod = Number((info as { modificationTime?: number }).modificationTime || 0);
+        const mtimeMs =
+          Number.isFinite(rawMod) && rawMod > 0
+            ? rawMod < 10_000_000_000
+              ? rawMod * 1000
+              : rawMod
+            : undefined;
         if (size > 0) {
           out.push({
             uri: childUri,
             fileName: entry,
             relKey: relPrefix ? `${relPrefix}/${entry}` : entry,
             size,
+            mtimeMs,
           });
         }
       }
@@ -463,6 +558,7 @@ export async function scanDeviceFoldersForBackup(
       try {
         const collected: Array<{ uri: string; fileName: string; size: number }> = [];
         await collectSafFilesRecursive(saved.id, 0, new Set(), collected);
+        await promotePermissionRevokedItems(saved.id).catch(() => undefined);
         discovered.push({
           ...saved,
           assetCount: collected.length,
@@ -476,6 +572,22 @@ export async function scanDeviceFoldersForBackup(
           lastError: 'Folder access permission was revoked. Tap Re-grant to restore access.',
         });
       }
+    }
+  }
+
+  // Scan App Backup Folder (Android app-specific persistent folder)
+  if (
+    Platform.OS === 'android' ||
+    existingFolders.some((f) => f.kind === 'app_backup_dir')
+  ) {
+    try {
+      const appSrc = await ensureAppBackupFolderSource();
+      if (!seenIds.has(appSrc.id) && ((appSrc.assetCount ?? 0) > 0 || existingById.has(appSrc.id))) {
+        seenIds.add(appSrc.id);
+        discovered.push(appSrc);
+      }
+    } catch {
+      // Safe fallback
     }
   }
 
@@ -645,6 +757,7 @@ async function verifyPickedCollectionSource(saved: BackupFolderSource): Promise<
 export interface SafPickOutcome {
   folder: BackupFolderSource | null;
   cancelled: boolean;
+  blockedBySystem?: boolean;
   error?: string;
 }
 
@@ -665,17 +778,29 @@ export async function pickCustomBackupFolderAndroidWithOutcome(): Promise<SafPic
     return { folder: null, cancelled: true };
   }
 
+  if (isBlockedAndroidSafUri(perms.directoryUri)) {
+    return {
+      folder: null,
+      cancelled: false,
+      blockedBySystem: true,
+      error:
+        'Android blocks selecting root internal storage or top-level Download/Android folders. Choose a subfolder inside Documents/Pictures, use App Backup Folder, or pick files directly.',
+    };
+  }
+
   let count = 0;
   try {
     const collected: Array<{ uri: string; fileName: string; size: number }> = [];
     await collectSafFilesRecursive(perms.directoryUri, 0, new Set(), collected);
     count = collected.length;
+    await promotePermissionRevokedItems(perms.directoryUri).catch(() => undefined);
   } catch {
     return {
       folder: null,
       cancelled: false,
+      blockedBySystem: true,
       error:
-        'Android blocked access to that folder ("Can\'t use this folder"). Pick a subfolder inside Download, Documents, or pick files directly.',
+        'Android blocked access to that folder ("Can\'t use this folder"). Pick a subfolder inside Documents, use App Backup Folder, or pick files directly.',
     };
   }
 
@@ -1039,6 +1164,8 @@ interface PendingBackupItem {
   fingerprint: string;
   isUpdate: boolean;
   existingFileId?: string;
+  creationTimeMs?: number | null;
+  modificationTimeMs?: number | null;
 }
 
 async function uploadSingleBackupItemWithRetry(params: {
@@ -1088,6 +1215,21 @@ async function uploadSingleBackupItemWithRetry(params: {
         ? await generateUploadThumbnail(uploadUri, fileId, item.mimeType)
         : { localThumbUri: null, thumbBuffer: null, width: undefined, height: undefined };
 
+    const rawModTime = Number((verifiedInfo as { modificationTime?: number }).modificationTime || 0);
+    const fallbackModMs =
+      item.modificationTimeMs ??
+      (Number.isFinite(rawModTime) && rawModTime > 0
+        ? rawModTime < 10_000_000_000
+          ? rawModTime * 1000
+          : rawModTime
+        : null);
+    const { capturedAt, sourceModifiedAt } = await extractPhotoCapturedAtIso({
+      localUri: uploadUri,
+      mimeType: item.mimeType,
+      creationTimeMs: item.creationTimeMs,
+      modificationTimeMs: fallbackModMs,
+    });
+
     let uploadRes: Awaited<ReturnType<typeof uploadFileToChannel>> | null = null;
     let lastUploadErr: unknown = null;
     const maxAttempts = 3;
@@ -1105,13 +1247,15 @@ async function uploadSingleBackupItemWithRetry(params: {
           thumbBuffer: thumbMeta.thumbBuffer,
           mediaWidth: thumbMeta.width,
           mediaHeight: thumbMeta.height,
+          capturedAt,
+          sourceModifiedAt,
           partConcurrency,
           onProgress: onProgress ? ({ percent }) => onProgress(percent) : undefined,
         });
         break;
       } catch (err) {
         lastUploadErr = err;
-        if (attempt >= maxAttempts || !isRetryableBackupError(err)) {
+        if (classifyChannelError(err).fatal || attempt >= maxAttempts || !isRetryableBackupError(err)) {
           throw err;
         }
         const norm = normalizeTelegramError(err);
@@ -1155,6 +1299,8 @@ async function uploadSingleBackupItemWithRetry(params: {
       thumbnailPath: thumbMeta.localThumbUri,
       uploadedAt: uploadRes.uploadedAt,
       updatedAt,
+      capturedAt,
+      sourceModifiedAt,
       temporaryHold: false,
       sourceType: 'app',
       mediaKind,
@@ -1182,6 +1328,7 @@ async function uploadSingleBackupItemWithRetry(params: {
       thumbnail_path: thumbMeta.localThumbUri,
       uploaded_at: uploadRes.uploadedAt,
       updated_at: updatedAt,
+      captured_at: capturedAt,
       deleted_at: null,
       sync_status: nextSyncStatus,
       cacheControl: '',
@@ -1221,6 +1368,7 @@ interface UploadQueueResult {
   updatedCount: number;
   failedCount: number;
   deferredReason?: string;
+  fatalChannelVerification?: ChannelVerificationResult;
   completedFolders: Set<string>;
 }
 
@@ -1377,8 +1525,8 @@ async function runUploadQueue(params: {
         const readableErr = formatActionableBackupError(err);
         live.markFailed(item.dedupKey, readableErr);
         uploadBatchCoordinator.markFailed(item.dedupKey, readableErr);
-        if (isAuthInvalidTelegramError(err)) {
-          // Session problem, not a file problem: stop the whole run and do not queue the file as "failed".
+        const chErr = classifyChannelError(err);
+        if (isAuthInvalidTelegramError(err) || chErr.fatal) {
           deferredReason = deferredReason ?? readableErr;
           stop = true;
         } else {
@@ -1422,6 +1570,7 @@ export async function runAutoBackupBatch(params: {
   folderStats: FolderBackupStats[];
   failedItems: FailedBackupItem[];
   deferredReason?: string;
+  fatalChannelVerification?: ChannelVerificationResult;
   updatedConfig: AutoBackupConfig;
 }> {
   const {
@@ -1449,6 +1598,24 @@ export async function runAutoBackupBatch(params: {
   activeBackupLock = true;
 
   try {
+    const channelCheck = await verifyChannelAccess(channel);
+    if (!channelCheck.accessible || !channelCheck.canPost) {
+      const existingFailed = await listFailedBackupItems();
+      return {
+        uploadedCount: 0,
+        updatedCount: 0,
+        skippedCount: 0,
+        failedCount: existingFailed.length,
+        folderStats: config.lastFolderStats || [],
+        failedItems: existingFailed,
+        deferredReason:
+          channelCheck.message ||
+          'Connected Telegram channel is deleted or lacks upload permissions.',
+        fatalChannelVerification: channelCheck,
+        updatedConfig: config,
+      };
+    }
+
     await assertNetworkAllowed(config.wifiOnly);
 
     const pauseOnLowBattery = config.pauseOnLowBattery !== false;
@@ -1624,6 +1791,8 @@ export async function runAutoBackupBatch(params: {
                     fingerprint,
                     isUpdate: disposition === 'update',
                     existingFileId: existingRecord?.fileId,
+                    creationTimeMs: asset.creationTime,
+                    modificationTimeMs: asset.modificationTime,
                   });
                 }
 
@@ -1662,7 +1831,7 @@ export async function runAutoBackupBatch(params: {
         const st = statsByFolderKey.get(`${safSource.kind}:${safSource.id}`)!;
 
         try {
-          const safEntries: Array<{ uri: string; fileName: string; size: number }> = [];
+          const safEntries: Array<{ uri: string; fileName: string; size: number; mtimeMs?: number }> = [];
           await collectSafFilesRecursive(safSource.id, 0, new Set(), safEntries);
           safSource.permissionMissing = false;
           safSource.lastError = null;
@@ -1681,7 +1850,10 @@ export async function runAutoBackupBatch(params: {
             const dedupKey = `saf:${safSource.id}:${entry.fileName}`;
             const sizeLegacyKey = `saf:${safSource.id}:${entry.fileName}:${entry.size}`;
             const nameLegacyKey = `saf:${safSource.name}:${entry.fileName}:${entry.size}`;
-            const fingerprint = buildLocalAssetFingerprint({ fileSize: entry.size });
+            const fingerprint = buildLocalAssetFingerprint({
+              modificationTime: entry.mtimeMs,
+              fileSize: entry.size,
+            });
             const existingRecord = backedUpMap.get(dedupKey);
             const disposition = detectBackupAssetDisposition(
               existingRecord,
@@ -1712,6 +1884,7 @@ export async function runAutoBackupBatch(params: {
               fingerprint,
               isUpdate: disposition === 'update',
               existingFileId: existingRecord?.fileId,
+              modificationTimeMs: entry.mtimeMs,
             });
           }
         } catch {
@@ -1725,18 +1898,20 @@ export async function runAutoBackupBatch(params: {
       }
     }
 
-    // 3. Scan iOS / Local Files Backup Directories Recursively
-    const iosSources = sources.filter((s) => s.kind === 'ios_files_dir');
+    // 3. Scan App Backup Folder & iOS Local Files Backup Directories Recursively
+    const iosSources = sources.filter(
+      (s) => s.kind === 'ios_files_dir' || s.kind === 'app_backup_dir'
+    );
     if (iosSources.length > 0) {
       await ensureIosFilesBaseDir();
       for (const iosSource of iosSources) {
         if (pendingItems.length >= maxAssetsPerRun) break;
         const st = statsByFolderKey.get(`${iosSource.kind}:${iosSource.id}`)!;
-        const subDirName = iosSource.id.replace(/^ios_dir:/, '');
+        const subDirName = iosSource.id.replace(/^(ios_dir:|app_dir:)/, '');
         const dirUri =
           subDirName === '__root__'
-            ? IOS_FILES_BACKUP_DIR
-            : `${IOS_FILES_BACKUP_DIR}${subDirName}/`;
+            ? APP_FILES_BACKUP_DIR
+            : `${APP_FILES_BACKUP_DIR}${subDirName}/`;
 
         try {
           const iosEntries: Array<{
@@ -1744,6 +1919,7 @@ export async function runAutoBackupBatch(params: {
             fileName: string;
             relKey: string;
             size: number;
+            mtimeMs?: number;
           }> = [];
           await collectIosFilesRecursive(dirUri, '', 0, iosEntries);
           iosSource.assetCount = iosEntries.length;
@@ -1760,10 +1936,14 @@ export async function runAutoBackupBatch(params: {
               continue;
             }
 
-            const dedupKey = `ios:${subDirName}:${entry.relKey}`;
-            const sizeLegacyKey = `ios:${subDirName}:${entry.relKey}:${entry.size}`;
-            const flatLegacyKey = `ios:${subDirName}:${entry.fileName}:${entry.size}`;
-            const fingerprint = buildLocalAssetFingerprint({ fileSize: entry.size });
+            const keyPrefix = iosSource.kind === 'app_backup_dir' ? 'app' : 'ios';
+            const dedupKey = `${keyPrefix}:${subDirName}:${entry.relKey}`;
+            const sizeLegacyKey = `${keyPrefix}:${subDirName}:${entry.relKey}:${entry.size}`;
+            const flatLegacyKey = `${keyPrefix}:${subDirName}:${entry.fileName}:${entry.size}`;
+            const fingerprint = buildLocalAssetFingerprint({
+              modificationTime: entry.mtimeMs,
+              fileSize: entry.size,
+            });
             const existingRecord = backedUpMap.get(dedupKey);
             const disposition = detectBackupAssetDisposition(
               existingRecord,
@@ -1784,7 +1964,7 @@ export async function runAutoBackupBatch(params: {
               dedupKey,
               folderId: iosSource.id,
               folderName: iosSource.name,
-              folderKind: 'ios_files_dir',
+              folderKind: iosSource.kind,
               sourceUri: entry.uri,
               fileName: entry.fileName,
               mimeType,
@@ -1794,6 +1974,7 @@ export async function runAutoBackupBatch(params: {
               fingerprint,
               isUpdate: disposition === 'update',
               existingFileId: existingRecord?.fileId,
+              modificationTimeMs: entry.mtimeMs,
             });
           }
         } catch (err) {
@@ -1983,6 +2164,7 @@ export async function runAutoBackupBatch(params: {
           fileSize: item.fileSize,
           mediaTypeHint: item.mediaTypeHint,
           errorReason: readableErr,
+          errorCode: classifyBackupErrorCode(err),
           retryable: isRetryableBackupError(err),
           failedAt: new Date().toISOString(),
         });
@@ -2041,6 +2223,7 @@ export async function retryFailedBackupItems(params: {
   remainingFailedItems: FailedBackupItem[];
   folderStats: FolderBackupStats[];
   deferredReason?: string;
+  fatalChannelVerification?: ChannelVerificationResult;
   updatedConfig: AutoBackupConfig;
 }> {
   const { channel, config, onAssetProgress, onFolderReady, onFileUploaded } = params;
@@ -2061,13 +2244,28 @@ export async function retryFailedBackupItems(params: {
       failedCount: failedItems.length,
       remainingFailedItems: failedItems,
       folderStats: config.lastFolderStats || [],
-      deferredReason: 'Backup batch already running.',
+      deferredReason: 'Another backup upload is finishing — please try again in a moment.',
       updatedConfig: config,
     };
   }
   activeBackupLock = true;
 
   try {
+    const channelCheck = await verifyChannelAccess(channel);
+    if (!channelCheck.accessible || !channelCheck.canPost) {
+      return {
+        uploadedCount: 0,
+        failedCount: failedItems.length,
+        remainingFailedItems: failedItems,
+        folderStats: config.lastFolderStats || [],
+        deferredReason:
+          channelCheck.message ||
+          'Connected Telegram channel is deleted or lacks upload permissions.',
+        fatalChannelVerification: channelCheck,
+        updatedConfig: config,
+      };
+    }
+
     await assertNetworkAllowed(config.wifiOnly);
 
     const pauseOnLowBattery = config.pauseOnLowBattery !== false;
@@ -2084,11 +2282,66 @@ export async function retryFailedBackupItems(params: {
       };
     }
 
+    // Re-check folder permissions and source readability before queueing retries
     const backedUpMap = await getBackedUpAssetsMap();
     const failedByKey = new Map(failedItems.map((f) => [f.dedupKey, f]));
-    const pendingRetry: PendingBackupItem[] = failedItems.map((failed) => {
+    const pendingRetry: PendingBackupItem[] = [];
+    const mediaPerm = failedItems.some((i) => i.folderKind === 'media_album')
+      ? await MediaLibrary.getPermissionsAsync(false).catch(() => ({ status: 'denied' }))
+      : null;
+
+    // Cache SAF folder readability per folderId
+    const safReadableMap = new Map<string, boolean>();
+
+    for (const failed of failedItems) {
+      let readable = true;
+      let preCheckCode: BackupErrorCode | null = null;
+      let preCheckReason = failed.errorReason;
+
+      if (failed.folderKind === 'media_album' && mediaPerm && mediaPerm.status !== 'granted') {
+        readable = false;
+        preCheckCode = 'PERMISSION_REVOKED';
+        preCheckReason = 'Media Library permission revoked — grant permission in Settings or Scanner.';
+      } else if (failed.folderKind === 'saf_directory' && Platform.OS === 'android') {
+        let folderOk = safReadableMap.get(failed.folderId);
+        if (folderOk === undefined) {
+          try {
+            await FileSystem.StorageAccessFramework?.readDirectoryAsync(failed.folderId);
+            folderOk = true;
+          } catch {
+            folderOk = false;
+          }
+          safReadableMap.set(failed.folderId, folderOk);
+        }
+        if (!folderOk) {
+          readable = false;
+          preCheckCode = 'PERMISSION_REVOKED';
+          preCheckReason = 'Folder permission revoked — tap Re-grant in Folder Scanner.';
+        }
+      }
+
+      if (readable && failed.sourceUri.startsWith('file://')) {
+        const info = await resolveLocalFileSize(failed.sourceUri);
+        if (!info.exists) {
+          readable = false;
+          preCheckCode = 'FILE_MISSING';
+          preCheckReason = 'Source file was moved or deleted from this device.';
+        }
+      }
+
+      if (!readable) {
+        await recordFailedBackupItem({
+          ...failed,
+          errorCode: preCheckCode ?? 'PERMISSION_REVOKED',
+          errorReason: preCheckReason,
+          retryable: preCheckCode === 'PERMISSION_REVOKED',
+          failedAt: new Date().toISOString(),
+        });
+        continue;
+      }
+
       const existing = backedUpMap.get(failed.dedupKey);
-      return {
+      pendingRetry.push({
         dedupKey: failed.dedupKey,
         folderId: failed.folderId,
         folderName: failed.folderName,
@@ -2102,8 +2355,8 @@ export async function retryFailedBackupItems(params: {
         fingerprint: buildLocalAssetFingerprint({ fileSize: failed.fileSize }),
         isUpdate: Boolean(existing),
         existingFileId: existing?.fileId,
-      };
-    });
+      });
+    }
 
     const queueResult = await runUploadQueue({
       channel,
@@ -2120,6 +2373,7 @@ export async function retryFailedBackupItems(params: {
         await recordFailedBackupItem({
           ...original,
           errorReason: readableErr,
+          errorCode: classifyBackupErrorCode(err),
           retryable: isRetryableBackupError(err),
           failedAt: new Date().toISOString(),
         });

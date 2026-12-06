@@ -8,6 +8,8 @@ import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.example.data.model.ChannelConnectionStatus
+import com.example.data.model.DateGroupingSource
 import com.example.data.model.FailedBackupItem
 import com.example.data.model.FilesViewMode
 import com.example.data.model.FolderBackupConfig
@@ -43,6 +45,9 @@ class PreferencesRepository(private val context: Context) {
         val CHANNEL_LAST_PTS = intPreferencesKey("channel_last_pts")
         val CHANNEL_OLDEST_MSG_ID = longPreferencesKey("channel_oldest_msg_id")
         val CHANNEL_HISTORY_EXHAUSTED = booleanPreferencesKey("channel_history_exhausted")
+        val CHANNEL_CONNECTION_STATUS = stringPreferencesKey("channel_connection_status")
+        val CHANNEL_LAST_VERIFIED_AT = longPreferencesKey("channel_last_verified_at")
+        val CHANNEL_STATUS_MESSAGE = stringPreferencesKey("channel_status_message")
         val METADATA_LIMIT = intPreferencesKey("metadata_limit")
         val LAST_SYNC_AT = longPreferencesKey("last_sync_at")
         val BACKUP_CONFIG_JSON = stringPreferencesKey("backup_config_json")
@@ -53,6 +58,7 @@ class PreferencesRepository(private val context: Context) {
         val AUTH_DIRECT_API_ID = stringPreferencesKey("auth_direct_api_id")
         val AUTH_DIRECT_API_HASH = stringPreferencesKey("auth_direct_api_hash")
         val FILES_VIEW_MODE = stringPreferencesKey("files_view_mode")
+        val DATE_GROUPING_SOURCE = stringPreferencesKey("date_grouping_source")
     }
 
     val themePreference: Flow<ThemePreference> = context.vaultDataStore.data.map { prefs ->
@@ -65,8 +71,23 @@ class PreferencesRepository(private val context: Context) {
         runCatchingNonCancel { FilesViewMode.valueOf(raw) }.getOrDefault(FilesViewMode.LIST)
     }
 
-    val channelConfig: Flow<TelegramChannelConfig> = context.vaultDataStore.data.map { prefs ->
-        TelegramChannelConfig(
+    val dateGroupingSource: Flow<DateGroupingSource> = context.vaultDataStore.data.map { prefs ->
+        val raw = prefs[Keys.DATE_GROUPING_SOURCE] ?: DateGroupingSource.PHOTO_DATE.name
+        runCatchingNonCancel { DateGroupingSource.valueOf(raw) }.getOrDefault(DateGroupingSource.PHOTO_DATE)
+    }
+
+    private fun readChannelConfig(prefs: androidx.datastore.preferences.core.Preferences): TelegramChannelConfig {
+        val chId = prefs[Keys.CHANNEL_ID] ?: ""
+        val hash = prefs[Keys.CHANNEL_ACCESS_HASH] ?: ""
+        val defaultStatus = if (chId.isNotBlank() && hash.isNotBlank()) {
+            ChannelConnectionStatus.CONNECTED
+        } else {
+            ChannelConnectionStatus.DISCONNECTED
+        }
+        val status = prefs[Keys.CHANNEL_CONNECTION_STATUS]?.let { raw ->
+            runCatchingNonCancel { ChannelConnectionStatus.valueOf(raw) }.getOrDefault(defaultStatus)
+        } ?: defaultStatus
+        return TelegramChannelConfig(
             userId = prefs[Keys.USER_ID] ?: "",
             phone = prefs[Keys.USER_PHONE] ?: "",
             displayName = prefs[Keys.USER_DISPLAY_NAME] ?: "",
@@ -74,13 +95,20 @@ class PreferencesRepository(private val context: Context) {
             isPremium = prefs[Keys.USER_PREMIUM] ?: false,
             apiId = prefs[Keys.API_ID] ?: 0,
             encryptedSession = prefs[Keys.ENCRYPTED_SESSION] ?: "",
-            channelId = prefs[Keys.CHANNEL_ID] ?: "",
-            accessHash = prefs[Keys.CHANNEL_ACCESS_HASH] ?: "",
+            channelId = chId,
+            accessHash = hash,
             channelTitle = prefs[Keys.CHANNEL_TITLE] ?: "",
             lastPts = prefs[Keys.CHANNEL_LAST_PTS] ?: 0,
             oldestSyncedMessageId = prefs[Keys.CHANNEL_OLDEST_MSG_ID] ?: 0L,
-            channelHistoryExhausted = prefs[Keys.CHANNEL_HISTORY_EXHAUSTED] ?: false
+            channelHistoryExhausted = prefs[Keys.CHANNEL_HISTORY_EXHAUSTED] ?: false,
+            connectionStatus = status,
+            lastVerifiedAt = prefs[Keys.CHANNEL_LAST_VERIFIED_AT] ?: 0L,
+            statusMessage = prefs[Keys.CHANNEL_STATUS_MESSAGE]
         )
+    }
+
+    val channelConfig: Flow<TelegramChannelConfig> = context.vaultDataStore.data.map { prefs ->
+        readChannelConfig(prefs)
     }
 
     val metadataLimit: Flow<Int> = context.vaultDataStore.data.map { prefs ->
@@ -142,6 +170,10 @@ class PreferencesRepository(private val context: Context) {
         context.vaultDataStore.edit { it[Keys.FILES_VIEW_MODE] = mode.name }
     }
 
+    suspend fun setDateGroupingSource(source: DateGroupingSource) {
+        context.vaultDataStore.edit { it[Keys.DATE_GROUPING_SOURCE] = source.name }
+    }
+
     suspend fun saveChannelConfig(config: TelegramChannelConfig) {
         channelMutex.withLock {
             context.vaultDataStore.edit { prefs ->
@@ -155,21 +187,7 @@ class PreferencesRepository(private val context: Context) {
     ): TelegramChannelConfig = channelMutex.withLock {
         var result = TelegramChannelConfig()
         context.vaultDataStore.edit { prefs ->
-            val current = TelegramChannelConfig(
-                userId = prefs[Keys.USER_ID] ?: "",
-                phone = prefs[Keys.USER_PHONE] ?: "",
-                displayName = prefs[Keys.USER_DISPLAY_NAME] ?: "",
-                username = prefs[Keys.USER_USERNAME] ?: "",
-                isPremium = prefs[Keys.USER_PREMIUM] ?: false,
-                apiId = prefs[Keys.API_ID] ?: 0,
-                encryptedSession = prefs[Keys.ENCRYPTED_SESSION] ?: "",
-                channelId = prefs[Keys.CHANNEL_ID] ?: "",
-                accessHash = prefs[Keys.CHANNEL_ACCESS_HASH] ?: "",
-                channelTitle = prefs[Keys.CHANNEL_TITLE] ?: "",
-                lastPts = prefs[Keys.CHANNEL_LAST_PTS] ?: 0,
-                oldestSyncedMessageId = prefs[Keys.CHANNEL_OLDEST_MSG_ID] ?: 0L,
-                channelHistoryExhausted = prefs[Keys.CHANNEL_HISTORY_EXHAUSTED] ?: false
-            )
+            val current = readChannelConfig(prefs)
             val next = transform(current)
             result = next
             writeChannelConfig(prefs, next)
@@ -194,6 +212,14 @@ class PreferencesRepository(private val context: Context) {
         prefs[Keys.CHANNEL_LAST_PTS] = config.lastPts
         prefs[Keys.CHANNEL_OLDEST_MSG_ID] = config.oldestSyncedMessageId
         prefs[Keys.CHANNEL_HISTORY_EXHAUSTED] = config.channelHistoryExhausted
+        prefs[Keys.CHANNEL_CONNECTION_STATUS] = config.connectionStatus.name
+        prefs[Keys.CHANNEL_LAST_VERIFIED_AT] = config.lastVerifiedAt
+        val msg = config.statusMessage?.trim()
+        if (msg.isNullOrBlank()) {
+            prefs.remove(Keys.CHANNEL_STATUS_MESSAGE)
+        } else {
+            prefs[Keys.CHANNEL_STATUS_MESSAGE] = msg
+        }
     }
 
     suspend fun clearAccountAndChannel() {
@@ -212,6 +238,9 @@ class PreferencesRepository(private val context: Context) {
                 prefs.remove(Keys.CHANNEL_LAST_PTS)
                 prefs.remove(Keys.CHANNEL_OLDEST_MSG_ID)
                 prefs.remove(Keys.CHANNEL_HISTORY_EXHAUSTED)
+                prefs.remove(Keys.CHANNEL_CONNECTION_STATUS)
+                prefs.remove(Keys.CHANNEL_LAST_VERIFIED_AT)
+                prefs.remove(Keys.CHANNEL_STATUS_MESSAGE)
                 prefs.remove(Keys.LAST_SYNC_AT)
             }
         }

@@ -45,9 +45,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import com.example.data.model.DateGroupingSource
 import com.example.data.model.ThemePreference
 import com.example.data.model.VaultFormatters
 import com.example.ui.components.BackgroundHealthCard
+import com.example.ui.components.DateSourceTogglePill
 import com.example.ui.theme.LocalTeleVaultColors
 import com.example.ui.viewmodel.VaultUiState
 import java.text.DateFormat
@@ -58,6 +60,7 @@ import java.util.Locale
 fun SettingsScreen(
     state: VaultUiState,
     onSelectTheme: (ThemePreference) -> Unit,
+    onSetDateGroupingSource: (DateGroupingSource) -> Unit = {},
     onOpenChannelSetup: () -> Unit,
     onOpenBackupScanner: () -> Unit,
     onUpdateBackgroundPreferences: (Boolean, Int, Boolean) -> Unit,
@@ -118,6 +121,15 @@ fun SettingsScreen(
                                 )
                             }
                         }
+                        Spacer(Modifier.height(14.dp))
+                        Text("Group Files By", style = MaterialTheme.typography.titleSmall)
+                        Spacer(Modifier.height(6.dp))
+                        DateSourceTogglePill(
+                            dateSource = state.dateGroupingSource,
+                            onChange = onSetDateGroupingSource,
+                            testTagPrefix = "settings",
+                            modifier = Modifier.fillMaxWidth()
+                        )
                     }
                 }
             }
@@ -144,13 +156,16 @@ fun SettingsScreen(
                             text = when {
                                 state.channelConfig.isConnected ->
                                     "${state.channelConfig.displayName} (${state.channelConfig.phone}) · Channel \"${state.channelConfig.channelTitle}\""
+                                state.channelConfig.isChannelBrokenOrMissing ->
+                                    state.channelConfig.statusMessage?.takeIf { it.isNotBlank() }
+                                        ?: "No Telegram channel connected. Your previous channel was deleted or became inaccessible."
                                 state.channelConfig.isSignedIn ->
-                                    "Signed in as ${state.channelConfig.phone}. Finish setting up your default private channel."
+                                    "No Telegram channel connected · Signed in as ${state.channelConfig.phone}."
                                 else ->
                                     "Sign in with your Telegram phone number to create or connect your default private storage channel."
                             },
                             style = MaterialTheme.typography.bodySmall,
-                            color = ext.mutedText
+                            color = if (state.channelConfig.isChannelBrokenOrMissing) ext.roseText else ext.mutedText
                         )
                         Spacer(Modifier.height(6.dp))
                         Text(
@@ -174,7 +189,7 @@ fun SettingsScreen(
                                 Text(
                                     when {
                                         state.channelConfig.isConnected -> "Manage Channel"
-                                        state.channelConfig.isSignedIn -> "Create Private Channel"
+                                        state.channelConfig.isSignedIn -> "Connect or Create Channel"
                                         else -> "Sign In with Phone"
                                     }
                                 )

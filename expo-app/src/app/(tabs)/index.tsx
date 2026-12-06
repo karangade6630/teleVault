@@ -32,7 +32,7 @@ import type { MediaCategory, VaultFile } from '../../types/domain';
 export default function DashboardScreen() {
   const router = useRouter();
   const { colors } = useAppTheme();
-  const { user, channel } = useAuthStore();
+  const { user, channel, channelStatus, channelStatusMessage } = useAuthStore();
   const {
     files,
     transfers,
@@ -170,6 +170,8 @@ export default function DashboardScreen() {
         <View className="px-4">
           <StorageChannelCard
             channel={channel}
+            channelStatus={channelStatus}
+            channelStatusMessage={channelStatusMessage}
             syncing={syncing}
             onSync={() => channel && void syncWithChannel(channel)}
             onSetupChannel={() => router.push('/(onboarding)/create-channel')}

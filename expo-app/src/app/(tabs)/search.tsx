@@ -15,6 +15,7 @@ import { useAuthStore } from '../../stores/authStore';
 import { useDriveStore } from '../../stores/driveStore';
 import { FileListItem } from '../../components/files/FileListItem';
 import { EmptyState } from '../../components/common/EmptyState';
+import { DisconnectedChannelBanner } from '../../components/common/DisconnectedChannelBanner';
 import { classifyMimeType } from '../../utils/formatters';
 import { useAppTheme } from '../../theme/tokens';
 import type { MediaCategory } from '../../types/domain';
@@ -59,10 +60,12 @@ export default function SearchScreen() {
   return (
     <SafeAreaView edges={['top', 'left', 'right']} className="flex-1 bg-slate-50 dark:bg-[#131314]">
       <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        keyboardVerticalOffset={Platform.OS === 'ios' ? 64 : 24}
         className="flex-1"
       >
       <View className="px-4 pt-4 pb-3 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800">
+        <DisconnectedChannelBanner compact />
         <Text className="text-2xl font-bold text-slate-900 dark:text-slate-50 mb-3">
           Search
         </Text>
@@ -129,6 +132,7 @@ export default function SearchScreen() {
         contentContainerStyle={{ paddingBottom: 48 }}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
+        automaticallyAdjustKeyboardInsets
       >
         {results.length === 0 && extraRemoteResults.length === 0 ? (
           <EmptyState

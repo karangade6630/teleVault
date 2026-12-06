@@ -88,6 +88,25 @@ function isTransientNetworkMessage(raw: string): boolean {
   );
 }
 
+function isChannelUnavailableMessage(raw: string): boolean {
+  return (
+    raw.includes('CHANNEL_INVALID') ||
+    raw.includes('CHANNEL_PRIVATE') ||
+    raw.includes('USER_BANNED_IN_CHANNEL') ||
+    raw.includes('CHAT_ID_INVALID') ||
+    raw.includes('CHANNEL_PUBLIC_GROUP_NA')
+  );
+}
+
+function isChannelPermissionDeniedMessage(raw: string): boolean {
+  return (
+    raw.includes('CHAT_ADMIN_REQUIRED') ||
+    raw.includes('CHAT_WRITE_FORBIDDEN') ||
+    raw.includes('RIGHT_FORBIDDEN') ||
+    raw.includes('MESSAGE_DELETE_FORBIDDEN')
+  );
+}
+
 function normalizeError(err: unknown): { code: string; waitSeconds?: number; message: string } {
   const raw = rawErrorMessage(err);
   const flood = raw.match(/FLOOD_WAIT_(\d+)/);
@@ -103,6 +122,18 @@ function normalizeError(err: unknown): { code: string; waitSeconds?: number; mes
     return {
       code: 'SESSION_EXPIRED',
       message: 'Telegram session expired or revoked. Please sign in again.',
+    };
+  }
+  if (isChannelUnavailableMessage(raw)) {
+    return {
+      code: 'CHANNEL_UNAVAILABLE',
+      message: 'Telegram channel is unavailable, deleted, or your access was removed.',
+    };
+  }
+  if (isChannelPermissionDeniedMessage(raw)) {
+    return {
+      code: 'CHANNEL_PERMISSION_DENIED',
+      message: 'Telegram denied channel permission. Ensure you are an admin with post and delete rights.',
     };
   }
   if (isTransientNetworkMessage(raw)) {
@@ -1028,6 +1059,95 @@ async function handleMethod(method: string, args: Record<string, unknown>): Prom
       return { cancelledCount };
     }
 
+    case 'verifyChannelAccess': {
+      const channelId = String(args.channelId || '').trim();
+      const accessHash = String(args.accessHash || '').trim();
+      if (!channelId || !accessHash) {
+        return {
+          accessible: false,
+          canPost: false,
+          canDelete: false,
+          title: '',
+          pts: 0,
+          reasonCode: 'CHANNEL_UNAVAILABLE',
+          message: 'No Telegram channel configured.',
+        };
+      }
+      try {
+        return await withTelegramRetry(async (client) => {
+          const inputChannel = new Api.InputChannel({
+            channelId: bigInt(channelId),
+            accessHash: bigInt(accessHash),
+          });
+          const full = await client.invoke(new Api.channels.GetFullChannel({ channel: inputChannel }));
+          const entity = full.chats?.find((c): c is Api.Channel => c instanceof Api.Channel);
+          if (!entity) {
+            return {
+              accessible: false,
+              canPost: false,
+              canDelete: false,
+              title: '',
+              pts: 0,
+              reasonCode: 'CHANNEL_UNAVAILABLE',
+              message: 'Telegram channel no longer exists.',
+            };
+          }
+          if (entity.left) {
+            return {
+              accessible: false,
+              canPost: false,
+              canDelete: false,
+              title: entity.title || '',
+              pts: 0,
+              reasonCode: 'CHANNEL_UNAVAILABLE',
+              message: 'You are no longer a member of this Telegram channel.',
+            };
+          }
+          const isCreator = Boolean(entity.creator);
+          const canPost =
+            isCreator ||
+            Boolean(entity.adminRights?.postMessages) ||
+            (!entity.broadcast && !entity.defaultBannedRights?.sendMessages);
+          const canDelete = isCreator || Boolean(entity.adminRights?.deleteMessages);
+          const pts = Number((full.fullChat as { pts?: number })?.pts ?? 0);
+          if (!canPost) {
+            return {
+              accessible: false,
+              canPost: false,
+              canDelete,
+              title: entity.title || '',
+              pts,
+              reasonCode: 'CHANNEL_PERMISSION_DENIED',
+              message: 'You do not have permission to post files to this Telegram channel.',
+            };
+          }
+          return {
+            accessible: true,
+            canPost,
+            canDelete,
+            title: entity.title || '',
+            pts,
+          };
+        }, { maxAttempts: 2 });
+      } catch (err) {
+        const norm = err && typeof err === 'object' && 'code' in err
+          ? (err as { code?: string; message?: string })
+          : normalizeError(err);
+        if (norm.code === 'CHANNEL_UNAVAILABLE' || norm.code === 'CHANNEL_PERMISSION_DENIED') {
+          return {
+            accessible: false,
+            canPost: false,
+            canDelete: false,
+            title: '',
+            pts: 0,
+            reasonCode: norm.code,
+            message: norm.message || 'Telegram channel is no longer accessible.',
+          };
+        }
+        throw err;
+      }
+    }
+
     case 'fetchChannelHistory': {
       const channelId = String(args.channelId);
       const accessHash = String(args.accessHash);
@@ -1039,9 +1159,14 @@ async function handleMethod(method: string, args: Record<string, unknown>): Prom
           accessHash: bigInt(accessHash),
         });
         const full = await client.invoke(new Api.channels.GetFullChannel({ channel: inputChannel }));
+        const entity = full.chats?.find((c): c is Api.Channel => c instanceof Api.Channel);
+        if (!entity || entity.left) {
+          throw Object.assign(new Error('Telegram channel is unavailable or was left.'), {
+            code: 'CHANNEL_UNAVAILABLE',
+          });
+        }
         const pts = Number((full.fullChat as { pts?: number })?.pts ?? 0);
-        const title =
-          full.chats?.find((c): c is Api.Channel => c instanceof Api.Channel)?.title ?? '';
+        const title = entity.title ?? '';
 
         const msgs = await client.getMessages(
           inputChannel,
@@ -1056,6 +1181,124 @@ async function handleMethod(method: string, args: Record<string, unknown>): Prom
         const oldestMessageId = rawIds.length > 0 ? Math.min(...rawIds) : offsetId;
         const hasMore = msgs.length >= limit;
         return { pts, title, messages: records, oldestMessageId, hasMore };
+      });
+    }
+
+    case 'fetchChannelStateAndDiff': {
+      const channelId = String(args.channelId);
+      const accessHash = String(args.accessHash);
+      const lastPts = Math.max(0, Number(args.lastPts || 0));
+      const diffLimit = Math.min(200, Math.max(20, Number(args.diffLimit || 100)));
+      const rawTrackedIds = Array.isArray(args.trackedMessageIds) ? args.trackedMessageIds : [];
+      const trackedIds = Array.from(
+        new Set(rawTrackedIds.map((v) => Number(v)).filter((n) => Number.isFinite(n) && n > 0))
+      );
+
+      return withTelegramRetry(async (client) => {
+        const inputChannel = new Api.InputChannel({
+          channelId: bigInt(channelId),
+          accessHash: bigInt(accessHash),
+        });
+        const full = await client.invoke(new Api.channels.GetFullChannel({ channel: inputChannel }));
+        const entity = full.chats?.find((c): c is Api.Channel => c instanceof Api.Channel);
+        if (!entity || entity.left) {
+          throw Object.assign(new Error('Telegram channel is unavailable or was left.'), {
+            code: 'CHANNEL_UNAVAILABLE',
+          });
+        }
+
+        let currentPts = Number((full.fullChat as { pts?: number })?.pts ?? 0);
+        const title = entity.title ?? '';
+        let diffTooLong = false;
+        const deletedIds = new Set<number>();
+        const newRecords = new Map<number, ReturnType<typeof extractMessageRecord>>();
+
+        if (lastPts > 0) {
+          let cursorPts = lastPts;
+          for (let page = 0; page < 5; page++) {
+            const diff = await client.invoke(
+              new Api.updates.GetChannelDifference({
+                channel: inputChannel,
+                filter: new Api.ChannelMessagesFilterEmpty(),
+                pts: cursorPts,
+                limit: diffLimit,
+                force: false,
+              })
+            );
+            if (diff instanceof Api.updates.ChannelDifferenceEmpty) {
+              currentPts = Number(diff.pts || currentPts);
+              break;
+            }
+            if (diff instanceof Api.updates.ChannelDifferenceTooLong) {
+              diffTooLong = true;
+              const dialogPts = Number((diff.dialog as { pts?: number })?.pts ?? 0);
+              if (dialogPts > 0) currentPts = dialogPts;
+              for (const m of diff.messages ?? []) {
+                const rec = extractMessageRecord(m, channelId);
+                if (rec) newRecords.set(rec.messageId, rec);
+              }
+              break;
+            }
+            if (diff instanceof Api.updates.ChannelDifference) {
+              currentPts = Number(diff.pts || currentPts);
+              for (const m of diff.newMessages ?? []) {
+                const rec = extractMessageRecord(m, channelId);
+                if (rec) newRecords.set(rec.messageId, rec);
+              }
+              for (const upd of diff.otherUpdates ?? []) {
+                if (upd instanceof Api.UpdateDeleteChannelMessages) {
+                  for (const delId of upd.messages ?? []) {
+                    const n = Number(delId);
+                    if (Number.isFinite(n) && n > 0) deletedIds.add(n);
+                  }
+                } else if (
+                  upd instanceof Api.UpdateEditChannelMessage &&
+                  upd.message instanceof Api.Message
+                ) {
+                  const rec = extractMessageRecord(upd.message, channelId);
+                  if (rec) newRecords.set(rec.messageId, rec);
+                }
+              }
+              if (diff.final || Number(diff.pts) === cursorPts) {
+                break;
+              }
+              cursorPts = Number(diff.pts);
+            } else {
+              break;
+            }
+          }
+        }
+
+        // Batched existence audit across tracked message IDs to detect deletions outside recent diff window.
+        const remainingToVerify = trackedIds.filter((id) => !deletedIds.has(id));
+        const verifiedIds: number[] = [];
+        for (let i = 0; i < remainingToVerify.length; i += 100) {
+          const batch = remainingToVerify.slice(i, i + 100);
+          const fetched = await client.getMessages(inputChannel, { ids: batch });
+          const presentMap = new Map<number, Api.Message>();
+          for (const item of fetched ?? []) {
+            if (item instanceof Api.Message && typeof item.id === 'number') {
+              presentMap.set(item.id, item);
+              tvCachePut(channelId, item);
+            }
+          }
+          for (const id of batch) {
+            if (presentMap.has(id)) {
+              verifiedIds.push(id);
+            } else {
+              deletedIds.add(id);
+            }
+          }
+        }
+
+        return {
+          pts: currentPts,
+          title,
+          diffTooLong,
+          newMessages: Array.from(newRecords.values()).filter((r): r is NonNullable<typeof r> => r !== null),
+          deletedMessageIds: Array.from(deletedIds),
+          verifiedMessageIds: verifiedIds,
+        };
       });
     }
 
@@ -1197,7 +1440,9 @@ async function handleMethod(method: string, args: Record<string, unknown>): Prom
       const channelId = String(args.channelId);
       const accessHash = String(args.accessHash);
       const rawIds = Array.isArray(args.messageIds) ? args.messageIds : [];
-      const ids = rawIds.map((v) => Number(v)).filter((n) => Number.isFinite(n) && n > 0);
+      const ids = Array.from(
+        new Set(rawIds.map((v) => Number(v)).filter((n) => Number.isFinite(n) && n > 0))
+      );
       if (ids.length === 0) return { deleted: 0 };
 
       return withTelegramRetry(async (client) => {
@@ -1205,7 +1450,10 @@ async function handleMethod(method: string, args: Record<string, unknown>): Prom
           channelId: bigInt(channelId),
           accessHash: bigInt(accessHash),
         });
-        await client.invoke(new Api.channels.DeleteMessages({ channel: inputChannel, id: ids }));
+        for (let i = 0; i < ids.length; i += 100) {
+          const chunk = ids.slice(i, i + 100);
+          await client.invoke(new Api.channels.DeleteMessages({ channel: inputChannel, id: chunk }));
+        }
         return { deleted: ids.length };
       });
     }

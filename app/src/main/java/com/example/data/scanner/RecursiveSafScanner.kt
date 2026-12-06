@@ -7,6 +7,7 @@ import android.provider.OpenableColumns
 import androidx.documentfile.provider.DocumentFile
 import com.example.data.local.ScannedPhoneFileEntity
 import com.example.data.model.MediaCategory
+import com.example.data.storage.AndroidBackupStorageService
 import com.example.util.FileClassifier
 import com.example.util.runCatchingNonCancel
 import java.io.File
@@ -44,7 +45,8 @@ data class RecursiveScanResult(
     val folderName: String,
     val hasPermission: Boolean,
     val files: List<DiscoveredPhoneFile>,
-    val error: String? = null
+    val error: String? = null,
+    val blockedBySystem: Boolean = false
 )
 
 object RecursiveSafScanner {
@@ -88,26 +90,49 @@ object RecursiveSafScanner {
             currentFile: String?
         ) -> Unit = { _, _, _, _ -> }
     ): RecursiveScanResult {
-        val treeUri = runCatchingNonCancel { Uri.parse(folderUriString) }.getOrNull()
+        val storageService = AndroidBackupStorageService(context)
+        val canonicalUri = storageService.canonicalizeFolderUri(folderUriString)
+        if (storageService.isAppBackupFolderUri(canonicalUri) || canonicalUri.startsWith("file://")) {
+            return scanLocalDirectory(
+                folderUriString = canonicalUri,
+                folderNameHint = folderNameHint,
+                allowedCategories = allowedCategories,
+                shouldCancel = shouldCancel,
+                onProgress = onProgress
+            )
+        }
+
+        val treeUri = runCatchingNonCancel { Uri.parse(canonicalUri) }.getOrNull()
             ?: return RecursiveScanResult(
-                folderUriString = folderUriString,
+                folderUriString = canonicalUri,
                 folderName = folderNameHint,
                 hasPermission = false,
                 files = emptyList(),
                 error = "Invalid folder URI."
             )
 
+        storageService.isBlockedTreeUri(treeUri)?.let { blockedMsg ->
+            return RecursiveScanResult(
+                folderUriString = canonicalUri,
+                folderName = folderNameHint,
+                hasPermission = false,
+                files = emptyList(),
+                error = blockedMsg,
+                blockedBySystem = true
+            )
+        }
+
         val hasPersistedPermission = context.contentResolver.persistedUriPermissions.any { perm ->
-            perm.uri.toString() == folderUriString && perm.isReadPermission
+            storageService.canonicalizeFolderUri(perm.uri.toString()) == canonicalUri && perm.isReadPermission
         }
         val rootDoc = runCatchingNonCancel { DocumentFile.fromTreeUri(context, treeUri) }.getOrNull()
         if (!hasPersistedPermission || rootDoc == null || !rootDoc.exists() || !rootDoc.canRead()) {
             return RecursiveScanResult(
-                folderUriString = folderUriString,
+                folderUriString = canonicalUri,
                 folderName = folderNameHint,
                 hasPermission = false,
                 files = emptyList(),
-                error = "Android blocked or revoked folder access. Tap Re-grant to choose a subfolder or pick files directly."
+                error = "Android revoked folder access. Tap Re-grant to choose this folder again, or pick files directly."
             )
         }
 
@@ -188,8 +213,84 @@ object RecursiveSafScanner {
         }
 
         return RecursiveScanResult(
-            folderUriString = folderUriString,
+            folderUriString = canonicalUri,
             folderName = resolvedRootName,
+            hasPermission = true,
+            files = discovered
+        )
+    }
+
+    private suspend fun scanLocalDirectory(
+        folderUriString: String,
+        folderNameHint: String,
+        allowedCategories: Set<MediaCategory>?,
+        shouldCancel: () -> Boolean,
+        onProgress: suspend (String, Int, Int, String?) -> Unit
+    ): RecursiveScanResult {
+        val dirPath = runCatchingNonCancel { Uri.parse(folderUriString).path }.getOrNull()
+        val rootDir = dirPath?.let { File(it) }
+        if (rootDir == null || !rootDir.exists() || !rootDir.isDirectory || !rootDir.canRead()) {
+            return RecursiveScanResult(
+                folderUriString = folderUriString,
+                folderName = folderNameHint,
+                hasPermission = false,
+                files = emptyList(),
+                error = "App Backup Folder is unavailable."
+            )
+        }
+        val resolvedName = rootDir.name.ifBlank { folderNameHint }
+        val discovered = mutableListOf<DiscoveredPhoneFile>()
+        var matchingCount = 0
+        val queue = ArrayDeque<Pair<File, String>>()
+        queue.addLast(rootDir to "")
+
+        while (queue.isNotEmpty() && !shouldCancel()) {
+            val (dir, subpath) = queue.removeFirst()
+            for (child in dir.listFiles().orEmpty()) {
+                if (shouldCancel()) break
+                val name = child.name.trim()
+                if (name.isBlank() || FileClassifier.isHiddenDotName(name)) continue
+                if (child.isDirectory) {
+                    val nextSub = if (subpath.isBlank()) name else "$subpath/$name"
+                    queue.addLast(child to nextSub)
+                } else {
+                    val size = child.length().coerceAtLeast(0L)
+                    if (size <= 0L) continue
+                    val lastMod = child.lastModified().coerceAtLeast(0L)
+                    val mime = FileClassifier.effectiveMimeType(null, name)
+                    val category = FileClassifier.classify(mime, name)
+                    if (allowedCategories == null || category in allowedCategories || MediaCategory.ALL in allowedCategories) {
+                        matchingCount++
+                    }
+                    val sig = computeStableSignature(
+                        folderUriString = folderUriString,
+                        relativeSubpath = subpath,
+                        fileName = name,
+                        fileSize = size,
+                        lastModified = lastMod
+                    )
+                    discovered += DiscoveredPhoneFile(
+                        signature = sig,
+                        folderUriString = folderUriString,
+                        folderName = resolvedName,
+                        relativeSubpath = subpath,
+                        itemUriString = Uri.fromFile(child).toString(),
+                        fileName = name,
+                        mimeType = mime,
+                        category = category,
+                        fileSize = size,
+                        lastModified = lastMod
+                    )
+                    if (discovered.size % 15 == 1) {
+                        onProgress(subpath, discovered.size, matchingCount, name)
+                    }
+                }
+            }
+            onProgress(subpath, discovered.size, matchingCount, null)
+        }
+        return RecursiveScanResult(
+            folderUriString = folderUriString,
+            folderName = resolvedName,
             hasPermission = true,
             files = discovered
         )

@@ -34,6 +34,7 @@ import { useViewStore } from '../../stores/viewStore';
 import type { VaultFile } from '../../types/domain';
 import { FolderCard } from '../../components/folders/FolderCard';
 import { EmptyState } from '../../components/common/EmptyState';
+import { DisconnectedChannelBanner } from '../../components/common/DisconnectedChannelBanner';
 import { FolderPickerModal } from '../../components/common/FolderPickerModal';
 import { ConfirmationModal } from '../../components/common/ConfirmationModal';
 import { UploadSourceSheet } from '../../components/common/UploadSourceSheet';
@@ -168,7 +169,8 @@ export default function FolderDetailsScreen() {
       />
 
       <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        keyboardVerticalOffset={Platform.OS === 'ios' ? 64 : 24}
         className="flex-1"
       >
         <FileCollection
@@ -183,6 +185,7 @@ export default function FolderDetailsScreen() {
           header={
             <View>
               <View className="px-4 pt-3">
+                <DisconnectedChannelBanner compact />
         <ScrollView horizontal showsHorizontalScrollIndicator={false} className="mb-3">
           <View className="flex-row items-center gap-1.5 py-1">
             {breadcrumbs.map((crumb, idx) => {

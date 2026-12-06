@@ -9,6 +9,7 @@ import android.media.MediaMetadataRetriever
 import android.util.Base64
 import androidx.documentfile.provider.DocumentFile
 import com.example.data.local.CategoryAggregate
+import com.example.data.local.ChannelTombstoneEntity
 import com.example.data.local.FolderFileCount
 import com.example.data.local.PreferencesRepository
 import com.example.data.local.SavedAuthConnectionSettings
@@ -22,6 +23,8 @@ import com.example.data.local.VaultFileEntity
 import com.example.data.local.VaultFolderEntity
 import com.example.data.local.VaultQueryBuilder
 import com.example.data.model.BackupItemStatus
+import com.example.data.model.ChannelConnectionStatus
+import com.example.data.model.DateGroupingSource
 import com.example.data.model.FailedBackupItem
 import com.example.data.model.FileCaptionPayload
 import com.example.data.model.FilesViewMode
@@ -47,8 +50,10 @@ import com.example.data.remote.BackendHealthResult
 import com.example.data.remote.BackendSendCodeResult
 import com.example.data.remote.BackendVerifyCodeResult
 import com.example.data.remote.ChannelDiscoveryResult
+import com.example.data.remote.ChannelVerificationResult
 import com.example.data.remote.DiscoveredChannel
 import com.example.data.remote.MtprotoException
+import com.example.data.remote.RemoteChannelMessage
 import com.example.data.remote.SendCodeOutcome
 import com.example.data.remote.SessionCredentials
 import com.example.data.remote.TelegramMtprotoClient
@@ -56,18 +61,23 @@ import com.example.data.remote.TelegramUserInfo
 import com.example.util.BackupNotificationHelper
 import com.example.util.DeviceExportHelper
 import com.example.util.FileClassifier
+import com.example.util.MediaCaptureDateExtractor
 import com.example.util.runCatchingNonCancel
 import com.example.worker.BackupWorkScheduler
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
@@ -82,6 +92,18 @@ import java.time.Instant
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
+
+data class ChannelReadinessState(
+    val ready: Boolean,
+    val status: ChannelConnectionStatus,
+    val message: String? = null
+)
+
+data class DeleteOperationResult(
+    val deletedLocally: Boolean,
+    val deletedFromTelegram: Boolean = false,
+    val warningMessage: String? = null
+)
 
 data class CacheSummary(
     val fileCount: Int = 0,
@@ -168,24 +190,68 @@ class VaultRepository(
         },
         cancelActiveMtprotoUpload = { fileId ->
             mtprotoClient.cancelUploadByFileId(fileId)
-        }
+        },
+        verifyChannelForBackup = { checkChannelReadinessForUpload() }
     )
 
     val backupStatusFlow: StateFlow<FolderBackupStatus> = folderBackupCoordinator.backupStatusFlow
 
-    val folders: Flow<List<VaultFolderEntity>> = dao.observeActiveFolders()
-    val recentFiles: Flow<List<VaultFileEntity>> = dao.observeRecentActiveFiles(6)
-    val trashedFiles: Flow<List<VaultFileEntity>> = dao.observeTrashedFiles()
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private val activeChannelIdFlow: Flow<String> = prefs.channelConfig
+        .map { if (it.isConnected) it.channelId else "" }
+        .distinctUntilChanged()
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val folders: Flow<List<VaultFolderEntity>> = activeChannelIdFlow.flatMapLatest { channelId ->
+        dao.observeActiveFolders(channelId)
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val recentFiles: Flow<List<VaultFileEntity>> = activeChannelIdFlow.flatMapLatest { channelId ->
+        dao.observeRecentActiveFiles(channelId, 6)
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val trashedFiles: Flow<List<VaultFileEntity>> = activeChannelIdFlow.flatMapLatest { channelId ->
+        dao.observeTrashedFiles(channelId)
+    }
+
     val activeTransfers: Flow<List<TransferJobEntity>> = dao.observeActiveTransfers()
     val finishedTransferCount: Flow<Int> = dao.observeFinishedTransferCount()
     val transferMutationToken: Flow<String> = dao.observeTransferMutationToken()
-    val categoryAggregates: Flow<List<CategoryAggregate>> = dao.observeCategoryAggregates()
-    val folderFileCounts: Flow<List<FolderFileCount>> = dao.observeFolderFileCounts()
-    val totalActiveFileCount: Flow<Int> = dao.observeTotalFileCount()
-    val rootActiveFileCount: Flow<Int> = dao.observeRootFileCount()
-    val trashedCount: Flow<Int> = dao.observeTrashedCount()
-    val filesMutationToken: Flow<String> = dao.observeFilesMutationToken()
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val categoryAggregates: Flow<List<CategoryAggregate>> = activeChannelIdFlow.flatMapLatest { channelId ->
+        dao.observeCategoryAggregates(channelId)
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val folderFileCounts: Flow<List<FolderFileCount>> = activeChannelIdFlow.flatMapLatest { channelId ->
+        dao.observeFolderFileCounts(channelId)
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val totalActiveFileCount: Flow<Int> = activeChannelIdFlow.flatMapLatest { channelId ->
+        dao.observeTotalFileCount(channelId)
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val rootActiveFileCount: Flow<Int> = activeChannelIdFlow.flatMapLatest { channelId ->
+        dao.observeRootFileCount(channelId)
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val trashedCount: Flow<Int> = activeChannelIdFlow.flatMapLatest { channelId ->
+        dao.observeTrashedCount(channelId)
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val filesMutationToken: Flow<String> = activeChannelIdFlow.flatMapLatest { channelId ->
+        dao.observeFilesMutationToken(channelId)
+    }
+
     val filesViewMode: Flow<FilesViewMode> = prefs.filesViewMode
+    val dateGroupingSource: Flow<DateGroupingSource> = prefs.dateGroupingSource
     val themePreference: Flow<ThemePreference> = prefs.themePreference
     val channelConfig: Flow<TelegramChannelConfig> = prefs.channelConfig
     val metadataLimit: Flow<Int> = prefs.metadataLimit
@@ -243,6 +309,8 @@ class VaultRepository(
     suspend fun setThemePreference(mode: ThemePreference) = prefs.setThemePreference(mode)
 
     suspend fun setFilesViewMode(mode: FilesViewMode) = prefs.setFilesViewMode(mode)
+
+    suspend fun setDateGroupingSource(source: DateGroupingSource) = prefs.setDateGroupingSource(source)
 
     suspend fun setMetadataLimit(limit: Int) = prefs.setMetadataLimit(limit)
 
@@ -532,16 +600,27 @@ class VaultRepository(
             }
             throw err
         }
+        val now = System.currentTimeMillis()
+        if (existing.channelId.isNotBlank() && existing.channelId != created.channelId) {
+            purgeChannelCachesOnly(existing.channelId)
+        }
+        attemptedThumbIds.clear()
         val updated = prefs.updateChannelConfig { latest ->
             latest.copy(
                 channelId = created.channelId,
                 accessHash = created.accessHash,
                 channelTitle = created.title,
+                lastPts = 0,
                 oldestSyncedMessageId = 0L,
-                channelHistoryExhausted = false
+                channelHistoryExhausted = false,
+                connectionStatus = ChannelConnectionStatus.CONNECTED,
+                lastVerifiedAt = now,
+                statusMessage = null
             )
         }
-        prefs.setLastSyncAt(System.currentTimeMillis())
+        dao.promoteWaitingChannelQueueToPending(now)
+        folderBackupCoordinator.refreshFolderCountsPublic()
+        prefs.setLastSyncAt(now)
         return updated
     }
 
@@ -561,18 +640,31 @@ class VaultRepository(
         val previousPts = existing.lastPts
         val previousOldest = existing.oldestSyncedMessageId
         val previousExhausted = existing.channelHistoryExhausted
+        val previousStatus = existing.connectionStatus
+        val previousVerifiedAt = existing.lastVerifiedAt
+        val previousStatusMessage = existing.statusMessage
 
+        val now = System.currentTimeMillis()
         prefs.updateChannelConfig { latest ->
             latest.copy(
                 channelId = channel.channelId,
                 accessHash = channel.accessHash,
                 channelTitle = channel.title,
+                lastPts = 0,
                 oldestSyncedMessageId = 0L,
-                channelHistoryExhausted = false
+                channelHistoryExhausted = false,
+                connectionStatus = ChannelConnectionStatus.CONNECTED,
+                lastVerifiedAt = now,
+                statusMessage = null
             )
         }
         try {
             syncChannelHistory(loadOlder = false)
+            if (previousChannelId.isNotBlank() && previousChannelId != channel.channelId) {
+                purgeChannelCachesOnly(previousChannelId)
+            }
+            dao.promoteWaitingChannelQueueToPending(System.currentTimeMillis())
+            folderBackupCoordinator.refreshFolderCountsPublic()
         } catch (err: Exception) {
             if (err !is CancellationException) {
                 prefs.updateChannelConfig { latest ->
@@ -583,7 +675,10 @@ class VaultRepository(
                         channelTitle = previousChannelTitle,
                         lastPts = previousPts,
                         oldestSyncedMessageId = previousOldest,
-                        channelHistoryExhausted = previousExhausted
+                        channelHistoryExhausted = previousExhausted,
+                        connectionStatus = previousStatus,
+                        lastVerifiedAt = previousVerifiedAt,
+                        statusMessage = previousStatusMessage
                     )
                 }
             }
@@ -593,13 +688,245 @@ class VaultRepository(
     }
 
     suspend fun logoutAndDisconnect() {
+        val cfg = prefs.channelConfig.first()
+        if (cfg.channelId.isNotBlank()) {
+            purgeChannelCachesOnly(cfg.channelId)
+        }
         mtprotoClient.logout()
         prefs.clearAccountAndChannel()
     }
 
+    suspend fun verifyConnectedChannel(forceRefresh: Boolean = false): ChannelVerificationResult = withContext(Dispatchers.IO) {
+        val cfg = prefs.channelConfig.first()
+        if (!cfg.isSignedIn || mtprotoClient.decryptSecret(cfg.encryptedSession).isBlank()) {
+            if (cfg.isSignedIn) {
+                prefs.clearAccountAndChannel()
+            }
+            return@withContext ChannelVerificationResult(
+                accessible = false,
+                canPost = false,
+                canDelete = false,
+                reasonCode = "SESSION_EXPIRED",
+                message = "Telegram session expired. Please sign in again."
+            )
+        }
+        if (!cfg.hasBoundChannelId) {
+            return@withContext ChannelVerificationResult(
+                accessible = false,
+                canPost = false,
+                canDelete = false,
+                reasonCode = "CHANNEL_UNAVAILABLE",
+                message = cfg.statusMessage ?: "No Telegram channel connected."
+            )
+        }
+
+        val now = System.currentTimeMillis()
+        if (!forceRefresh &&
+            cfg.connectionStatus == ChannelConnectionStatus.CONNECTED &&
+            cfg.lastVerifiedAt > 0L &&
+            (now - cfg.lastVerifiedAt) < 5_000L
+        ) {
+            return@withContext ChannelVerificationResult(
+                accessible = true,
+                canPost = true,
+                canDelete = true,
+                title = cfg.channelTitle,
+                pts = cfg.lastPts
+            )
+        }
+
+        mtprotoClient.primeSessionCredentials(cfg.encryptedSession, cfg.apiId)
+        return@withContext try {
+            val result = mtprotoClient.verifyChannelAccess(cfg.channelId, cfg.accessHash)
+            when {
+                !result.accessible -> {
+                    val status = if (result.reasonCode == "CHANNEL_PERMISSION_DENIED") {
+                        ChannelConnectionStatus.PERMISSION_DENIED
+                    } else {
+                        ChannelConnectionStatus.MISSING_OR_DELETED
+                    }
+                    val reason = result.message ?: "Connected Telegram channel is unavailable or was deleted."
+                    handleChannelInvalidated(cfg.channelId, status, reason)
+                    result
+                }
+                !result.canPost -> {
+                    val reason = result.message ?: "Missing permission to post files in this Telegram channel."
+                    handleChannelInvalidated(cfg.channelId, ChannelConnectionStatus.PERMISSION_DENIED, reason)
+                    result
+                }
+                else -> {
+                    prefs.updateChannelConfig { latest ->
+                        if (!latest.isSignedIn || latest.channelId != cfg.channelId) latest
+                        else latest.copy(
+                            channelTitle = result.title.ifBlank { latest.channelTitle },
+                            lastPts = if (result.pts > 0) result.pts else latest.lastPts,
+                            connectionStatus = ChannelConnectionStatus.CONNECTED,
+                            lastVerifiedAt = now,
+                            statusMessage = null
+                        )
+                    }
+                    dao.promoteWaitingChannelQueueToPending(now)
+                    result
+                }
+            }
+        } catch (err: MtprotoException) {
+            when {
+                err.code == "SESSION_EXPIRED" -> {
+                    prefs.clearAccountAndChannel()
+                    ChannelVerificationResult(
+                        accessible = false,
+                        canPost = false,
+                        canDelete = false,
+                        reasonCode = "SESSION_EXPIRED",
+                        message = err.message
+                    )
+                }
+                err.isChannelUnavailable || err.isChannelPermissionDenied -> {
+                    val status = if (err.isChannelPermissionDenied) {
+                        ChannelConnectionStatus.PERMISSION_DENIED
+                    } else {
+                        ChannelConnectionStatus.MISSING_OR_DELETED
+                    }
+                    handleChannelInvalidated(cfg.channelId, status, err.message)
+                    ChannelVerificationResult(
+                        accessible = false,
+                        canPost = false,
+                        canDelete = false,
+                        reasonCode = err.code,
+                        message = err.message
+                    )
+                }
+                else -> {
+                    prefs.updateChannelConfig { latest ->
+                        if (!latest.hasBoundChannelId || latest.channelId != cfg.channelId) latest
+                        else latest.copy(
+                            connectionStatus = ChannelConnectionStatus.OFFLINE_UNVERIFIED,
+                            statusMessage = "Offline — cached channel will verify when online."
+                        )
+                    }
+                    ChannelVerificationResult(
+                        accessible = true,
+                        canPost = true,
+                        canDelete = true,
+                        title = cfg.channelTitle,
+                        pts = cfg.lastPts,
+                        reasonCode = err.code,
+                        message = err.message
+                    )
+                }
+            }
+        } catch (err: CancellationException) {
+            throw err
+        } catch (err: Exception) {
+            prefs.updateChannelConfig { latest ->
+                if (!latest.hasBoundChannelId || latest.channelId != cfg.channelId) latest
+                else latest.copy(
+                    connectionStatus = ChannelConnectionStatus.OFFLINE_UNVERIFIED,
+                    statusMessage = "Offline — cached channel will verify when online."
+                )
+            }
+            ChannelVerificationResult(
+                accessible = true,
+                canPost = true,
+                canDelete = true,
+                title = cfg.channelTitle,
+                pts = cfg.lastPts,
+                reasonCode = "NETWORK_TIMEOUT",
+                message = err.message
+            )
+        }
+    }
+
+    private suspend fun checkChannelReadinessForUpload(): ChannelReadinessState {
+        val cfg = prefs.channelConfig.first()
+        if (!cfg.isSignedIn || !cfg.hasBoundChannelId) {
+            return ChannelReadinessState(
+                ready = false,
+                status = cfg.connectionStatus,
+                message = cfg.statusMessage ?: "No Telegram channel connected."
+            )
+        }
+        val verification = verifyConnectedChannel(forceRefresh = false)
+        val latest = prefs.channelConfig.first()
+        return when {
+            latest.connectionStatus == ChannelConnectionStatus.MISSING_OR_DELETED ||
+                latest.connectionStatus == ChannelConnectionStatus.PERMISSION_DENIED ||
+                latest.connectionStatus == ChannelConnectionStatus.DISCONNECTED -> {
+                ChannelReadinessState(
+                    ready = false,
+                    status = latest.connectionStatus,
+                    message = verification.message ?: latest.statusMessage ?: "No Telegram channel connected."
+                )
+            }
+            latest.connectionStatus == ChannelConnectionStatus.OFFLINE_UNVERIFIED -> {
+                ChannelReadinessState(
+                    ready = false,
+                    status = ChannelConnectionStatus.OFFLINE_UNVERIFIED,
+                    message = "Unable to reach Telegram — backup paused until online."
+                )
+            }
+            !verification.accessible || !verification.canPost -> {
+                ChannelReadinessState(
+                    ready = false,
+                    status = latest.connectionStatus,
+                    message = verification.message ?: "Telegram channel access unavailable."
+                )
+            }
+            else -> ChannelReadinessState(ready = true, status = ChannelConnectionStatus.CONNECTED)
+        }
+    }
+
+    private suspend fun handleChannelInvalidated(
+        channelId: String,
+        status: ChannelConnectionStatus,
+        reason: String
+    ) {
+        val now = System.currentTimeMillis()
+        folderBackupCoordinator.requestCancelBackup()
+        BackupWorkScheduler.cancelActiveBackup(context)
+        BackupWorkScheduler.cancelManualUploads(context)
+        runCatchingNonCancel { dao.moveActiveQueueToWaitingForChannel(reason, now) }
+        if (channelId.isNotBlank()) {
+            purgeChannelCachesOnly(channelId)
+        }
+        prefs.updateChannelConfig { latest ->
+            if (!latest.isSignedIn) latest
+            else latest.copy(
+                channelId = "",
+                accessHash = "",
+                channelTitle = "",
+                lastPts = 0,
+                oldestSyncedMessageId = 0L,
+                channelHistoryExhausted = false,
+                connectionStatus = status,
+                lastVerifiedAt = now,
+                statusMessage = reason
+            )
+        }
+        folderBackupCoordinator.refreshFolderCountsPublic()
+    }
+
+    private suspend fun purgeChannelCachesOnly(channelId: String) {
+        if (channelId.isBlank()) return
+        val files = dao.getFilesByChannel(channelId)
+        val removedIds = mutableListOf<String>()
+        for (file in files) {
+            file.localCachePath?.let { path ->
+                runCatchingNonCancel { File(path).delete() }
+            }
+            runCatchingNonCancel { File(thumbsDir, "${file.id}.jpg").delete() }
+            removedIds += file.id
+            attemptedThumbIds.remove(file.id)
+        }
+        if (removedIds.isNotEmpty()) {
+            _thumbnailPaths.update { it - removedIds.toSet() }
+        }
+        dao.clearCachePathsForChannel(channelId, System.currentTimeMillis())
+    }
+
     suspend fun syncChannelHistory(loadOlder: Boolean = false): String {
         val cfg = prefs.channelConfig.first()
-        if (!cfg.isConnected) {
+        if (!cfg.isSignedIn) {
             throw IllegalStateException("Sign in with your phone number and connect a private channel first.")
         }
         if (mtprotoClient.decryptSecret(cfg.encryptedSession).isBlank()) {
@@ -609,205 +936,391 @@ class VaultRepository(
                 message = "Telegram session expired. Please sign in again."
             )
         }
-        mtprotoClient.primeSessionCredentials(cfg.encryptedSession, cfg.apiId)
+        if (!cfg.hasBoundChannelId) {
+            throw IllegalStateException(cfg.statusMessage ?: "No Telegram channel connected. Connect or create a private channel first.")
+        }
 
-        val offsetId = if (loadOlder) cfg.oldestSyncedMessageId else 0L
+        val verification = verifyConnectedChannel(forceRefresh = !loadOlder)
+        if (!verification.accessible || !verification.canPost) {
+            throw IllegalStateException(
+                verification.message ?: "Connected Telegram channel is unavailable. Please reconnect a valid channel."
+            )
+        }
+
+        val activeCfg = prefs.channelConfig.first()
+        if (!activeCfg.isConnected) {
+            throw IllegalStateException(
+                activeCfg.statusMessage ?: "Connected Telegram channel is unavailable."
+            )
+        }
+        mtprotoClient.primeSessionCredentials(activeCfg.encryptedSession, activeCfg.apiId)
+
+        var importedCount = 0
+        var removedCount = 0
+        val tombstones = dao.getTombstonesForChannel(activeCfg.channelId)
+        val tombstonedFileIds = tombstones.filter { it.targetType == "file" }.map { it.targetId }.toHashSet()
+        val tombstonedFolderIds = tombstones.filter { it.targetType == "folder" }.map { it.targetId }.toHashSet()
+        val tombstonedMessageIds = tombstones.mapNotNull { it.telegramMessageId }.toHashSet()
+
         if (!loadOlder) {
             attemptedThumbIds.clear()
+            val trackedFiles = dao.getActiveTrackedFilesForChannel(activeCfg.channelId)
+            val trackedMessageIds = trackedFiles.mapNotNull { it.telegramMessageId }.distinct()
+            val diff = try {
+                mtprotoClient.fetchChannelStateAndDiff(
+                    channelId = activeCfg.channelId,
+                    accessHash = activeCfg.accessHash,
+                    lastPts = activeCfg.lastPts,
+                    trackedMessageIds = trackedMessageIds
+                )
+            } catch (err: MtprotoException) {
+                when {
+                    err.code == "SESSION_EXPIRED" -> prefs.clearAccountAndChannel()
+                    err.isChannelUnavailable -> handleChannelInvalidated(
+                        activeCfg.channelId,
+                        ChannelConnectionStatus.MISSING_OR_DELETED,
+                        err.message
+                    )
+                    err.isChannelPermissionDenied -> handleChannelInvalidated(
+                        activeCfg.channelId,
+                        ChannelConnectionStatus.PERMISSION_DENIED,
+                        err.message
+                    )
+                }
+                throw err
+            }
+
+            if (diff.deletedMessageIds.isNotEmpty()) {
+                removedCount += removeLocalFilesByTelegramMessageIds(
+                    channelId = activeCfg.channelId,
+                    messageIds = diff.deletedMessageIds.toList()
+                )
+            }
+
+            for (msg in diff.newMessages.sortedBy { it.messageId }) {
+                if (applyRemoteChannelMessage(
+                        channelId = activeCfg.channelId,
+                        msg = msg,
+                        tombstonedFileIds = tombstonedFileIds,
+                        tombstonedFolderIds = tombstonedFolderIds,
+                        tombstonedMessageIds = tombstonedMessageIds
+                    )
+                ) {
+                    importedCount++
+                }
+            }
+
+            if (diff.pts > 0) {
+                prefs.updateChannelConfig { latest ->
+                    if (latest.channelId != activeCfg.channelId) latest
+                    else latest.copy(lastPts = diff.pts)
+                }
+            }
         }
+
+        val offsetId = if (loadOlder) activeCfg.oldestSyncedMessageId else 0L
         val history = try {
             mtprotoClient.fetchChannelHistory(
-                channelId = cfg.channelId,
-                accessHash = cfg.accessHash,
+                channelId = activeCfg.channelId,
+                accessHash = activeCfg.accessHash,
                 limit = 50,
                 offsetId = offsetId
             )
         } catch (err: MtprotoException) {
-            if (err.code == "SESSION_EXPIRED") {
-                prefs.clearAccountAndChannel()
+            when {
+                err.code == "SESSION_EXPIRED" -> prefs.clearAccountAndChannel()
+                err.isChannelUnavailable -> handleChannelInvalidated(
+                    activeCfg.channelId,
+                    ChannelConnectionStatus.MISSING_OR_DELETED,
+                    err.message
+                )
+                err.isChannelPermissionDenied -> handleChannelInvalidated(
+                    activeCfg.channelId,
+                    ChannelConnectionStatus.PERMISSION_DENIED,
+                    err.message
+                )
             }
             throw err
         }
 
-        var importedCount = 0
         val sorted = history.messages.sortedBy { it.messageId }
         for (msg in sorted) {
-            val trimmed = msg.caption.trim()
-            if (trimmed.startsWith("{")) {
-                val type = runCatchingNonCancel {
-                    json.parseToJsonElement(trimmed).jsonObject["type"]?.jsonPrimitive?.content
-                }.getOrNull()
-
-                when (type) {
-                    "folder" -> {
-                        val payload = runCatchingNonCancel { json.decodeFromString<FolderCaptionPayload>(trimmed) }.getOrNull()
-                        if (payload != null && payload.folderId != "root") {
-                            val existing = dao.getFolderById(payload.folderId)
-                            val updatedAt = parseEpochMillis(payload.updatedAt, msg.dateEpochMillis)
-                            if (existing == null || updatedAt >= existing.updatedAt) {
-                                dao.upsertFolder(
-                                    VaultFolderEntity(
-                                        id = payload.folderId,
-                                        name = payload.name,
-                                        parentId = payload.parentId ?: "root",
-                                        telegramMessageId = msg.messageId,
-                                        createdAt = parseEpochMillis(payload.createdAt, msg.dateEpochMillis),
-                                        updatedAt = updatedAt
-                                    )
-                                )
-                            }
-                        }
-                    }
-                    "file" -> {
-                        val payload = runCatchingNonCancel { json.decodeFromString<FileCaptionPayload>(trimmed) }.getOrNull()
-                        if (payload != null) {
-                            val normalizedMime = FileClassifier.effectiveMimeType(payload.mimeType, payload.fileName)
-                            val resolvedCategory = FileClassifier.classify(normalizedMime, payload.fileName).name
-                            val existing = dao.getFileById(payload.fileId)
-                            if (existing == null) {
-                                importedCount++
-                                dao.upsertFile(
-                                    VaultFileEntity(
-                                        id = payload.fileId,
-                                        folderId = payload.folderId.ifBlank { "root" },
-                                        fileName = payload.fileName,
-                                        mimeType = normalizedMime,
-                                        category = resolvedCategory,
-                                        fileSize = payload.fileSize,
-                                        telegramMessageId = msg.messageId,
-                                        telegramFileId = msg.telegramFileId,
-                                        telegramChannelId = cfg.channelId,
-                                        checksum = payload.checksum,
-                                        localCachePath = null,
-                                        uploadedAt = parseEpochMillis(payload.uploadedAt, msg.dateEpochMillis),
-                                        updatedAt = msg.dateEpochMillis,
-                                        temporaryHold = payload.temporaryHold,
-                                        cacheControl = payload.cacheControl,
-                                        customMetadataJson = json.encodeToString(payload.customMetadata)
-                                    )
-                                )
-                            } else {
-                                val updatedAt = parseEpochMillis(payload.uploadedAt, msg.dateEpochMillis)
-                                if (existing.telegramMessageId == null ||
-                                    existing.fileName != payload.fileName ||
-                                    existing.folderId != payload.folderId.ifBlank { "root" } ||
-                                    existing.category != resolvedCategory
-                                ) {
-                                    dao.upsertFile(
-                                        existing.copy(
-                                            folderId = payload.folderId.ifBlank { existing.folderId },
-                                            fileName = payload.fileName,
-                                            mimeType = normalizedMime,
-                                            category = resolvedCategory,
-                                            telegramMessageId = existing.telegramMessageId ?: msg.messageId,
-                                            telegramChannelId = cfg.channelId,
-                                            telegramFileId = msg.telegramFileId ?: existing.telegramFileId,
-                                            updatedAt = maxOf(existing.updatedAt, updatedAt)
-                                        )
-                                    )
-                                }
-                            }
-                        }
-                    }
-                    "object_meta" -> {
-                        val payload = runCatchingNonCancel { json.decodeFromString<ObjectMetaCaptionPayload>(trimmed) }.getOrNull()
-                        if (payload != null) {
-                            val existing = dao.getFileById(payload.fileId)
-                            val updatedAt = parseEpochMillis(payload.updatedAt, msg.dateEpochMillis)
-                            if (existing != null && updatedAt >= existing.updatedAt) {
-                                val nextMime = payload.mimeType ?: existing.mimeType
-                                dao.upsertFile(
-                                    existing.copy(
-                                        mimeType = nextMime,
-                                        category = FileClassifier.classify(nextMime, existing.fileName).name,
-                                        cacheControl = payload.cacheControl ?: existing.cacheControl,
-                                        temporaryHold = payload.temporaryHold ?: existing.temporaryHold,
-                                        customMetadataJson = payload.customMetadata?.let { json.encodeToString(it) }
-                                            ?: existing.customMetadataJson,
-                                        updatedAt = updatedAt
-                                    )
-                                )
-                            }
-                        }
-                    }
-                    "tombstone" -> {
-                        val payload = runCatchingNonCancel { json.decodeFromString<TombstoneCaptionPayload>(trimmed) }.getOrNull()
-                        if (payload != null) {
-                            val deletedAt = parseEpochMillis(payload.deletedAt, msg.dateEpochMillis)
-                            if (payload.targetType == "folder") {
-                                dao.softDeleteFolder(payload.targetId, deletedAt)
-                            } else if (payload.targetType == "file") {
-                                dao.softDeleteFile(payload.targetId, deletedAt)
-                            }
-                        }
-                    }
-                    "restore" -> {
-                        val payload = runCatchingNonCancel { json.decodeFromString<RestoreCaptionPayload>(trimmed) }.getOrNull()
-                        if (payload != null && payload.targetType == "file") {
-                            dao.restoreFile(payload.targetId, parseEpochMillis(payload.restoredAt, msg.dateEpochMillis))
-                        }
-                    }
-                }
-            } else if (msg.hasDocument || msg.hasPhoto) {
-                val deterministicId = "tg_${cfg.channelId}_${msg.messageId}"
-                if (dao.getFileById(deterministicId) == null) {
-                    val fileName = msg.documentFileName?.takeIf { it.isNotBlank() }
-                        ?: if (msg.hasPhoto) "photo_${msg.messageId}.jpg" else "file_${msg.messageId}"
-                    val mime = FileClassifier.effectiveMimeType(msg.documentMimeType, fileName)
-                        .let { if (it == "application/octet-stream" && msg.hasPhoto) "image/jpeg" else it }
-                    val category = FileClassifier.classify(mime, fileName).name
-                    importedCount++
-                    dao.upsertFile(
-                        VaultFileEntity(
-                            id = deterministicId,
-                            folderId = "root",
-                            fileName = fileName,
-                            mimeType = mime,
-                            category = category,
-                            fileSize = msg.documentSize,
-                            telegramMessageId = msg.messageId,
-                            telegramFileId = msg.telegramFileId,
-                            telegramChannelId = cfg.channelId,
-                            checksum = "tgmsg-${msg.messageId}",
-                            localCachePath = null,
-                            uploadedAt = msg.dateEpochMillis,
-                            updatedAt = msg.dateEpochMillis
-                        )
-                    )
-                }
+            if (applyRemoteChannelMessage(
+                    channelId = activeCfg.channelId,
+                    msg = msg,
+                    tombstonedFileIds = tombstonedFileIds,
+                    tombstonedFolderIds = tombstonedFolderIds,
+                    tombstonedMessageIds = tombstonedMessageIds
+                )
+            ) {
+                importedCount++
             }
         }
 
-        val resolvedTitle = history.title.ifBlank { cfg.channelTitle }
+        val resolvedTitle = history.title.ifBlank { activeCfg.channelTitle }
         val minMsgId = sorted.firstOrNull()?.messageId ?: history.oldestMessageId
         val nextOldest = when {
-            minMsgId > 0L && cfg.oldestSyncedMessageId > 0L -> minOf(cfg.oldestSyncedMessageId, minMsgId)
+            minMsgId > 0L && activeCfg.oldestSyncedMessageId > 0L -> minOf(activeCfg.oldestSyncedMessageId, minMsgId)
             minMsgId > 0L -> minMsgId
-            else -> cfg.oldestSyncedMessageId
+            else -> activeCfg.oldestSyncedMessageId
         }
         val exhausted = if (loadOlder) {
             !history.hasMore || history.messages.isEmpty()
         } else {
-            cfg.channelHistoryExhausted || !history.hasMore
+            activeCfg.channelHistoryExhausted || !history.hasMore
         }
 
+        val syncNow = System.currentTimeMillis()
         prefs.updateChannelConfig { latest ->
-            if (!latest.isSignedIn) latest
+            if (!latest.isSignedIn || latest.channelId != activeCfg.channelId) latest
             else latest.copy(
                 channelTitle = resolvedTitle,
-                lastPts = history.pts,
+                lastPts = if (history.pts > 0) history.pts else latest.lastPts,
                 oldestSyncedMessageId = nextOldest,
-                channelHistoryExhausted = exhausted
+                channelHistoryExhausted = exhausted,
+                connectionStatus = ChannelConnectionStatus.CONNECTED,
+                lastVerifiedAt = syncNow,
+                statusMessage = null
             )
         }
-        prefs.setLastSyncAt(System.currentTimeMillis())
+        prefs.setLastSyncAt(syncNow)
 
         return when {
             loadOlder && importedCount > 0 -> "Loaded $importedCount older item(s) from $resolvedTitle"
             loadOlder -> "Reached oldest item in $resolvedTitle"
+            removedCount > 0 && importedCount > 0 -> "Synced $importedCount new and removed $removedCount deleted item(s)"
+            removedCount > 0 -> "Removed $removedCount item(s) deleted in Telegram"
             importedCount > 0 -> "Synced $importedCount new item(s) from $resolvedTitle"
             else -> "Verified sync with $resolvedTitle"
         }
+    }
+
+    private suspend fun removeLocalFilesByTelegramMessageIds(
+        channelId: String,
+        messageIds: List<Long>
+    ): Int {
+        if (messageIds.isEmpty()) return 0
+        val matched = mutableListOf<VaultFileEntity>()
+        messageIds.distinct().chunked(100).forEach { chunk ->
+            matched += dao.getFilesByTelegramMessageIds(channelId, chunk)
+        }
+        val now = System.currentTimeMillis()
+        val idsToDelete = mutableListOf<String>()
+        for (file in matched) {
+            file.localCachePath?.let { path ->
+                runCatchingNonCancel { File(path).delete() }
+            }
+            runCatchingNonCancel { File(thumbsDir, "${file.id}.jpg").delete() }
+            attemptedThumbIds.remove(file.id)
+            idsToDelete += file.id
+        }
+        for (msgId in messageIds.distinct()) {
+            val tomb = ChannelTombstoneEntity(
+                tombstoneKey = "${channelId}:msg:$msgId",
+                channelId = channelId,
+                targetType = "message",
+                targetId = msgId.toString(),
+                telegramMessageId = msgId,
+                deletedAt = now
+            )
+            dao.upsertTombstone(tomb)
+        }
+        if (idsToDelete.isNotEmpty()) {
+            _thumbnailPaths.update { it - idsToDelete.toSet() }
+            idsToDelete.chunked(200).forEach { chunk ->
+                dao.hardDeleteFilesByIds(chunk)
+            }
+        }
+        return idsToDelete.size
+    }
+
+    private suspend fun applyRemoteChannelMessage(
+        channelId: String,
+        msg: RemoteChannelMessage,
+        tombstonedFileIds: MutableSet<String>,
+        tombstonedFolderIds: MutableSet<String>,
+        tombstonedMessageIds: MutableSet<Long>
+    ): Boolean {
+        if (msg.messageId in tombstonedMessageIds) return false
+        var imported = false
+        val trimmed = msg.caption.trim()
+        if (trimmed.startsWith("{")) {
+            val type = runCatchingNonCancel {
+                json.parseToJsonElement(trimmed).jsonObject["type"]?.jsonPrimitive?.content
+            }.getOrNull()
+
+            when (type) {
+                "folder" -> {
+                    val payload = runCatchingNonCancel { json.decodeFromString<FolderCaptionPayload>(trimmed) }.getOrNull()
+                    if (payload != null && payload.folderId != "root" && payload.folderId !in tombstonedFolderIds) {
+                        val existing = dao.getFolderById(payload.folderId)
+                        val updatedAt = parseEpochMillis(payload.updatedAt, msg.dateEpochMillis)
+                        if (existing == null || updatedAt >= existing.updatedAt) {
+                            dao.upsertFolder(
+                                VaultFolderEntity(
+                                    id = payload.folderId,
+                                    name = payload.name,
+                                    parentId = payload.parentId ?: "root",
+                                    telegramMessageId = msg.messageId,
+                                    createdAt = parseEpochMillis(payload.createdAt, msg.dateEpochMillis),
+                                    updatedAt = updatedAt,
+                                    telegramChannelId = channelId
+                                )
+                            )
+                        }
+                    }
+                }
+                "file" -> {
+                    val payload = runCatchingNonCancel { json.decodeFromString<FileCaptionPayload>(trimmed) }.getOrNull()
+                    if (payload != null && payload.fileId !in tombstonedFileIds) {
+                        val normalizedMime = FileClassifier.effectiveMimeType(payload.mimeType, payload.fileName)
+                        val resolvedCategory = FileClassifier.classify(normalizedMime, payload.fileName).name
+                        val parsedCaptured = payload.capturedAt?.let { parseEpochMillis(it, 0L) } ?: 0L
+                        val existing = dao.getFileById(payload.fileId)
+                        if (existing == null) {
+                            imported = true
+                            dao.upsertFile(
+                                VaultFileEntity(
+                                    id = payload.fileId,
+                                    folderId = payload.folderId.ifBlank { "root" },
+                                    fileName = payload.fileName,
+                                    mimeType = normalizedMime,
+                                    category = resolvedCategory,
+                                    fileSize = payload.fileSize,
+                                    telegramMessageId = msg.messageId,
+                                    telegramFileId = msg.telegramFileId,
+                                    telegramChannelId = channelId,
+                                    checksum = payload.checksum,
+                                    localCachePath = null,
+                                    uploadedAt = parseEpochMillis(payload.uploadedAt, msg.dateEpochMillis),
+                                    updatedAt = msg.dateEpochMillis,
+                                    temporaryHold = payload.temporaryHold,
+                                    cacheControl = payload.cacheControl,
+                                    customMetadataJson = json.encodeToString(payload.customMetadata),
+                                    capturedAt = parsedCaptured
+                                )
+                            )
+                        } else if (existing.deletedAt == null) {
+                            val updatedAt = parseEpochMillis(payload.uploadedAt, msg.dateEpochMillis)
+                            val resolvedCaptured = if (existing.capturedAt > 0L) existing.capturedAt else parsedCaptured
+                            if (existing.telegramMessageId == null ||
+                                existing.fileName != payload.fileName ||
+                                existing.folderId != payload.folderId.ifBlank { "root" } ||
+                                existing.category != resolvedCategory ||
+                                existing.capturedAt != resolvedCaptured
+                            ) {
+                                dao.upsertFile(
+                                    existing.copy(
+                                        folderId = payload.folderId.ifBlank { existing.folderId },
+                                        fileName = payload.fileName,
+                                        mimeType = normalizedMime,
+                                        category = resolvedCategory,
+                                        telegramMessageId = existing.telegramMessageId ?: msg.messageId,
+                                        telegramChannelId = channelId,
+                                        telegramFileId = msg.telegramFileId ?: existing.telegramFileId,
+                                        updatedAt = maxOf(existing.updatedAt, updatedAt),
+                                        capturedAt = resolvedCaptured
+                                    )
+                                )
+                            }
+                        }
+                    }
+                }
+                "object_meta" -> {
+                    val payload = runCatchingNonCancel { json.decodeFromString<ObjectMetaCaptionPayload>(trimmed) }.getOrNull()
+                    if (payload != null && payload.fileId !in tombstonedFileIds) {
+                        val existing = dao.getFileById(payload.fileId)
+                        val updatedAt = parseEpochMillis(payload.updatedAt, msg.dateEpochMillis)
+                        if (existing != null && updatedAt >= existing.updatedAt) {
+                            val nextMime = payload.mimeType ?: existing.mimeType
+                            dao.upsertFile(
+                                existing.copy(
+                                    mimeType = nextMime,
+                                    category = FileClassifier.classify(nextMime, existing.fileName).name,
+                                    cacheControl = payload.cacheControl ?: existing.cacheControl,
+                                    temporaryHold = payload.temporaryHold ?: existing.temporaryHold,
+                                    customMetadataJson = payload.customMetadata?.let { json.encodeToString(it) }
+                                        ?: existing.customMetadataJson,
+                                    updatedAt = updatedAt
+                                )
+                            )
+                        }
+                    }
+                }
+                "tombstone" -> {
+                    val payload = runCatchingNonCancel { json.decodeFromString<TombstoneCaptionPayload>(trimmed) }.getOrNull()
+                    if (payload != null) {
+                        val deletedAt = parseEpochMillis(payload.deletedAt, msg.dateEpochMillis)
+                        dao.upsertTombstone(
+                            ChannelTombstoneEntity(
+                                tombstoneKey = "${channelId}:${payload.targetType}:${payload.targetId}",
+                                channelId = channelId,
+                                targetType = payload.targetType,
+                                targetId = payload.targetId,
+                                deletedAt = deletedAt
+                            )
+                        )
+                        if (payload.targetType == "folder") {
+                            tombstonedFolderIds += payload.targetId
+                            dao.softDeleteFolder(payload.targetId, deletedAt)
+                        } else if (payload.targetType == "file") {
+                            tombstonedFileIds += payload.targetId
+                            dao.softDeleteFile(payload.targetId, deletedAt)
+                        }
+                    }
+                }
+                "restore" -> {
+                    val payload = runCatchingNonCancel { json.decodeFromString<RestoreCaptionPayload>(trimmed) }.getOrNull()
+                    if (payload != null && payload.targetType == "file") {
+                        val existingTombstone = tombstonesForTarget(channelId, "file", payload.targetId)
+                        val restoredAt = parseEpochMillis(payload.restoredAt, msg.dateEpochMillis)
+                        if (existingTombstone == null || restoredAt >= existingTombstone.deletedAt) {
+                            tombstonedFileIds.remove(payload.targetId)
+                            dao.deleteTombstoneByTarget(channelId, "file", payload.targetId)
+                            dao.restoreFile(payload.targetId, restoredAt)
+                        }
+                    }
+                }
+            }
+        } else if (msg.hasDocument || msg.hasPhoto) {
+            val deterministicId = "tg_${channelId}_${msg.messageId}"
+            if (deterministicId !in tombstonedFileIds && dao.getFileById(deterministicId) == null) {
+                val fileName = msg.documentFileName?.takeIf { it.isNotBlank() }
+                    ?: if (msg.hasPhoto) "photo_${msg.messageId}.jpg" else "file_${msg.messageId}"
+                val mime = FileClassifier.effectiveMimeType(msg.documentMimeType, fileName)
+                    .let { if (it == "application/octet-stream" && msg.hasPhoto) "image/jpeg" else it }
+                val category = FileClassifier.classify(mime, fileName).name
+                imported = true
+                dao.upsertFile(
+                    VaultFileEntity(
+                        id = deterministicId,
+                        folderId = "root",
+                        fileName = fileName,
+                        mimeType = mime,
+                        category = category,
+                        fileSize = msg.documentSize,
+                        telegramMessageId = msg.messageId,
+                        telegramFileId = msg.telegramFileId,
+                        telegramChannelId = channelId,
+                        checksum = "tgmsg-${msg.messageId}",
+                        localCachePath = null,
+                        uploadedAt = msg.dateEpochMillis,
+                        updatedAt = msg.dateEpochMillis,
+                        capturedAt = 0L
+                    )
+                )
+            }
+        }
+        return imported
+    }
+
+    private suspend fun tombstonesForTarget(
+        channelId: String,
+        targetType: String,
+        targetId: String
+    ): ChannelTombstoneEntity? {
+        return dao.getTombstonesForChannel(channelId)
+            .firstOrNull { it.targetType == targetType && it.targetId == targetId }
     }
 
     suspend fun loadFilesPage(
@@ -816,15 +1329,21 @@ class VaultRepository(
         category: MediaCategory = MediaCategory.ALL,
         searchQuery: String = "",
         sortOption: SortOption = SortOption.NEWEST,
+        dateSource: DateGroupingSource? = null,
         cursor: VaultFileCursor? = null,
         pageSize: Int = VaultQueryBuilder.DEFAULT_PAGE_SIZE
     ): Pair<List<VaultFileEntity>, Boolean> = withContext(Dispatchers.IO) {
+        val cfg = prefs.channelConfig.first()
+        val activeChannelId = if (cfg.isConnected) cfg.channelId else ""
+        if (activeChannelId.isBlank()) {
+            return@withContext emptyList<VaultFileEntity>() to false
+        }
+        val resolvedDateSource = dateSource ?: prefs.dateGroupingSource.first()
         val allFolders by lazy(LazyThreadSafetyMode.NONE) {
-            // Loaded on IO below when needed
             emptyList<VaultFolderEntity>()
         }
         val needsFolders = (folderIds != null && includeSubfolders) || searchQuery.isNotBlank()
-        val activeFolders = if (needsFolders) dao.getAllActiveFolders() else allFolders
+        val activeFolders = if (needsFolders) dao.getAllActiveFolders(activeChannelId) else allFolders
 
         val expandedFolderIds = if (folderIds != null && includeSubfolders) {
             expandFolderSubtreeIds(folderIds, activeFolders)
@@ -841,11 +1360,13 @@ class VaultRepository(
             emptyList()
         }
         val query = VaultQueryBuilder.buildPagedFilesQuery(
+            activeChannelId = activeChannelId,
             folderIds = expandedFolderIds,
             category = category,
             searchQuery = searchQuery,
             matchingFolderIds = matchingFolderIds,
             sortOption = sortOption,
+            dateSource = resolvedDateSource,
             cursor = cursor,
             limit = pageSize + 1
         )
@@ -861,6 +1382,7 @@ class VaultRepository(
         includeSubfolders: Boolean = false,
         searchQuery: String = "",
         sortOption: SortOption = SortOption.NEWEST,
+        dateSource: DateGroupingSource? = null,
         limit: Int = 2000
     ): List<VaultFileEntity> {
         val (items, _) = loadFilesPage(
@@ -869,6 +1391,7 @@ class VaultRepository(
             category = MediaCategory.IMAGE,
             searchQuery = searchQuery,
             sortOption = sortOption,
+            dateSource = dateSource,
             cursor = null,
             pageSize = limit
         )
@@ -939,12 +1462,13 @@ class VaultRepository(
         val clean = name.trim()
         require(clean.isNotEmpty()) { "Folder name cannot be empty." }
 
-        val existing = dao.findChildFolderByName(parentId, clean)
+        val cfg = prefs.channelConfig.first()
+        val activeChannelId = if (cfg.isConnected) cfg.channelId else ""
+        val existing = dao.findChildFolderByName(parentId, clean, activeChannelId)
         if (existing != null) return existing
 
         val now = System.currentTimeMillis()
         val id = "fld_${UUID.randomUUID().toString().take(8)}"
-        val cfg = prefs.channelConfig.first()
         var msgId: Long? = null
 
         if (cfg.isConnected) {
@@ -967,7 +1491,8 @@ class VaultRepository(
             parentId = parentId,
             telegramMessageId = msgId,
             createdAt = now,
-            updatedAt = now
+            updatedAt = now,
+            telegramChannelId = activeChannelId
         )
         dao.upsertFolder(entity)
         return entity
@@ -999,6 +1524,17 @@ class VaultRepository(
         val now = System.currentTimeMillis()
         dao.softDeleteFolder(folderId, now)
         val cfg = prefs.channelConfig.first()
+        if (cfg.channelId.isNotBlank()) {
+            dao.upsertTombstone(
+                ChannelTombstoneEntity(
+                    tombstoneKey = "${cfg.channelId}:folder:$folderId",
+                    channelId = cfg.channelId,
+                    targetType = "folder",
+                    targetId = folderId,
+                    deletedAt = now
+                )
+            )
+        }
         if (cfg.isConnected) {
             val tombstone = TombstoneCaptionPayload(
                 targetType = "folder",
@@ -1250,10 +1786,27 @@ class VaultRepository(
             throw IllegalStateException("Empty or 0-byte files ($fileName) cannot be uploaded to Telegram.")
         }
 
+        val sourceModifiedAt = MediaCaptureDateExtractor.resolveSourceLastModified(context, uri)
+        val capturedAt = MediaCaptureDateExtractor.extractCaptureTimestamp(
+            context = context,
+            sourceFile = cachedFile,
+            sourceUri = uri,
+            mimeType = mimeType,
+            fileName = fileName,
+            fallbackModifiedAt = sourceModifiedAt
+        )
+
         val cfg = prefs.channelConfig.first()
-        if (requireRemoteUpload && !cfg.isConnected) {
+        if (!cfg.isConnected) {
             runCatchingNonCancel { cachedFile.delete() }
-            throw WaitingForNetworkException("Telegram channel disconnected — queued for network.")
+            if (requireRemoteUpload) {
+                throw WaitingForChannelException(
+                    cfg.statusMessage ?: "No Telegram channel connected. Connect or create a private channel first."
+                )
+            }
+            throw IllegalStateException(
+                cfg.statusMessage ?: "No Telegram channel connected. Connect or create a private channel first."
+            )
         }
 
         dao.upsertTransfer(
@@ -1299,39 +1852,63 @@ class VaultRepository(
                     mimeType = mimeType,
                     fileSize = fileSize,
                     checksum = checksum,
-                    uploadedAt = Instant.ofEpochMilli(now).toString()
+                    uploadedAt = Instant.ofEpochMilli(now).toString(),
+                    capturedAt = capturedAt.takeIf { it > 0L }?.let { Instant.ofEpochMilli(it).toString() }
                 )
-                val uploadRes = mtprotoClient.uploadFile(
-                    channelId = cfg.channelId,
-                    accessHash = cfg.accessHash,
-                    file = cachedFile,
-                    fileId = fileId,
-                    fileName = fileName,
-                    mimeType = mimeType,
-                    caption = json.encodeToString(payload),
-                    thumbBase64 = thumbBase64,
-                    mediaWidth = mediaW,
-                    mediaHeight = mediaH,
-                    onProgress = { progress ->
-                        if (transferIdOverride != null) {
-                            uploadCoordinator.updateItemProgress(transferId, progress, BackupItemStatus.UPLOADING)
-                        }
-                        dao.upsertTransfer(
-                            TransferJobEntity(
-                                id = transferId,
-                                fileId = fileId,
-                                fileName = fileName,
-                                mimeType = mimeType,
-                                fileSize = fileSize,
-                                folderId = folderId,
-                                progress = progress,
-                                status = TransferStatus.ACTIVE,
-                                createdAt = now,
-                                updatedAt = System.currentTimeMillis()
+                val uploadRes = try {
+                    mtprotoClient.uploadFile(
+                        channelId = cfg.channelId,
+                        accessHash = cfg.accessHash,
+                        file = cachedFile,
+                        fileId = fileId,
+                        fileName = fileName,
+                        mimeType = mimeType,
+                        caption = json.encodeToString(payload),
+                        thumbBase64 = thumbBase64,
+                        mediaWidth = mediaW,
+                        mediaHeight = mediaH,
+                        onProgress = { progress ->
+                            if (transferIdOverride != null) {
+                                uploadCoordinator.updateItemProgress(transferId, progress, BackupItemStatus.UPLOADING)
+                            }
+                            dao.upsertTransfer(
+                                TransferJobEntity(
+                                    id = transferId,
+                                    fileId = fileId,
+                                    fileName = fileName,
+                                    mimeType = mimeType,
+                                    fileSize = fileSize,
+                                    folderId = folderId,
+                                    progress = progress,
+                                    status = TransferStatus.ACTIVE,
+                                    createdAt = now,
+                                    updatedAt = System.currentTimeMillis()
+                                )
                             )
+                        }
+                    )
+                } catch (err: MtprotoException) {
+                    if (err.isChannelUnavailable) {
+                        handleChannelInvalidated(
+                            cfg.channelId,
+                            ChannelConnectionStatus.MISSING_OR_DELETED,
+                            err.message
                         )
+                        if (requireRemoteUpload) {
+                            throw WaitingForChannelException(err.message)
+                        }
+                    } else if (err.isChannelPermissionDenied) {
+                        handleChannelInvalidated(
+                            cfg.channelId,
+                            ChannelConnectionStatus.PERMISSION_DENIED,
+                            err.message
+                        )
+                        if (requireRemoteUpload) {
+                            throw WaitingForChannelException(err.message)
+                        }
                     }
-                )
+                    throw err
+                }
                 if (uploadRes.messageId <= 0L) {
                     throw IllegalStateException("Telegram did not return a confirmed message ID for $fileName.")
                 }
@@ -1352,7 +1929,9 @@ class VaultRepository(
                 checksum = checksum,
                 localCachePath = cachedFile.absolutePath,
                 uploadedAt = now,
-                updatedAt = System.currentTimeMillis()
+                updatedAt = System.currentTimeMillis(),
+                sourceModifiedAt = sourceModifiedAt,
+                capturedAt = capturedAt
             )
             dao.upsertFile(entity)
 
@@ -1687,6 +2266,19 @@ class VaultRepository(
         val now = System.currentTimeMillis()
         dao.softDeleteFile(fileId, now)
         val cfg = prefs.channelConfig.first()
+        val channelId = file.telegramChannelId.ifBlank { cfg.channelId }
+        if (channelId.isNotBlank()) {
+            dao.upsertTombstone(
+                ChannelTombstoneEntity(
+                    tombstoneKey = "$channelId:file:$fileId",
+                    channelId = channelId,
+                    targetType = "file",
+                    targetId = fileId,
+                    telegramMessageId = file.telegramMessageId,
+                    deletedAt = now
+                )
+            )
+        }
         if (cfg.isConnected) {
             val tombstone = TombstoneCaptionPayload(
                 targetType = "file",
@@ -1702,8 +2294,13 @@ class VaultRepository(
 
     suspend fun restoreFile(fileId: String) {
         val now = System.currentTimeMillis()
+        val file = dao.getFileById(fileId)
         dao.restoreFile(fileId, now)
         val cfg = prefs.channelConfig.first()
+        val channelId = file?.telegramChannelId?.ifBlank { cfg.channelId } ?: cfg.channelId
+        if (channelId.isNotBlank()) {
+            dao.deleteTombstoneByTarget(channelId, "file", fileId)
+        }
         if (cfg.isConnected) {
             val restore = RestoreCaptionPayload(
                 targetType = "file",
@@ -1716,25 +2313,91 @@ class VaultRepository(
         }
     }
 
-    suspend fun purgeFile(fileId: String): Boolean {
-        val file = dao.getFileById(fileId) ?: return false
-        if (file.temporaryHold) return false
+    suspend fun purgeFileWithStatus(fileId: String): DeleteOperationResult = withContext(Dispatchers.IO) {
+        val file = dao.getFileById(fileId) ?: return@withContext DeleteOperationResult(deletedLocally = false)
+        if (file.temporaryHold) {
+            return@withContext DeleteOperationResult(
+                deletedLocally = false,
+                warningMessage = "${file.fileName} is under Temporary Hold."
+            )
+        }
 
         val cfg = prefs.channelConfig.first()
         val msgId = file.telegramMessageId
-        if (cfg.isConnected && msgId != null && msgId > 0) {
-            runCatchingNonCancel {
+        val channelId = file.telegramChannelId.ifBlank { cfg.channelId }
+        var deletedFromTelegram = false
+        var warning: String? = null
+
+        if (cfg.isConnected && msgId != null && msgId > 0L) {
+            try {
                 mtprotoClient.primeSessionCredentials(cfg.encryptedSession, cfg.apiId)
                 mtprotoClient.deleteMessages(cfg.channelId, cfg.accessHash, listOf(msgId))
+                deletedFromTelegram = true
+            } catch (err: MtprotoException) {
+                when {
+                    err.isChannelUnavailable -> {
+                        handleChannelInvalidated(
+                            cfg.channelId,
+                            ChannelConnectionStatus.MISSING_OR_DELETED,
+                            err.message
+                        )
+                        warning = "Removed locally; Telegram channel is no longer available."
+                    }
+                    err.isChannelPermissionDenied -> {
+                        warning = "Removed from vault, but Telegram denied deleting the channel message."
+                    }
+                    else -> {
+                        warning = "Removed from vault; Telegram deletion will not sync (${err.message})."
+                    }
+                }
+            } catch (err: Exception) {
+                if (err is CancellationException) throw err
+                warning = "Removed from vault (${err.message ?: "offline"})."
             }
         }
+
+        val now = System.currentTimeMillis()
+        if (channelId.isNotBlank()) {
+            dao.upsertTombstone(
+                ChannelTombstoneEntity(
+                    tombstoneKey = "$channelId:file:$fileId",
+                    channelId = channelId,
+                    targetType = "file",
+                    targetId = fileId,
+                    telegramMessageId = msgId,
+                    deletedAt = now
+                )
+            )
+            if (msgId != null && msgId > 0L) {
+                dao.upsertTombstone(
+                    ChannelTombstoneEntity(
+                        tombstoneKey = "$channelId:msg:$msgId",
+                        channelId = channelId,
+                        targetType = "message",
+                        targetId = msgId.toString(),
+                        telegramMessageId = msgId,
+                        deletedAt = now
+                    )
+                )
+            }
+        }
+
         file.localCachePath?.let { path ->
             runCatchingNonCancel { File(path).delete() }
         }
         runCatchingNonCancel { File(thumbsDir, "$fileId.jpg").delete() }
+        attemptedThumbIds.remove(fileId)
         _thumbnailPaths.update { it - fileId }
         dao.purgeFile(fileId)
-        return true
+        DeleteOperationResult(
+            deletedLocally = true,
+            deletedFromTelegram = deletedFromTelegram,
+            warningMessage = warning
+        )
+    }
+
+    suspend fun purgeFile(fileId: String): Boolean {
+        return purgeFileWithStatus(fileId).deletedLocally
     }
 
     suspend fun updateFileMetadata(
@@ -1804,6 +2467,12 @@ class VaultRepository(
         replaceFolderUri: String? = null
     ): FolderBackupConfig =
         folderBackupCoordinator.registerSafBackupFolder(treeUri, filters, replaceFolderUri)
+
+    suspend fun createAndRegisterAppBackupFolder(): FolderBackupConfig =
+        folderBackupCoordinator.createAndRegisterAppBackupFolder()
+
+    suspend fun checkFolderPermissionsNow(): FolderBackupConfig =
+        folderBackupCoordinator.checkFolderPermissionsNow()
 
     suspend fun registerPickedFilesBackupFolder(
         folderName: String,

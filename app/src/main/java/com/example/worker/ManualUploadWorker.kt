@@ -35,6 +35,12 @@ class ManualUploadWorker(
         var lastNotifiedAtMs = 0L
         return try {
             repository.restoreSavedSessionIfPresent()
+            val channelCheck = repository.verifyConnectedChannel(forceRefresh = true)
+            if (!channelCheck.accessible || !channelCheck.canPost) {
+                repository.cancelAllActiveManualUploads()
+                BackupNotificationHelper.clearAllBackupNotifications(applicationContext)
+                return Result.failure()
+            }
             repository.processPendingManualUploads { summary ->
                 val nowMs = SystemClock.elapsedRealtime()
                 if (summary.totalCount > 0 && summary.active && (nowMs - lastNotifiedAtMs) >= 420L) {

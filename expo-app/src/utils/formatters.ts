@@ -1,4 +1,10 @@
-import type { FileCategoryFilter, MediaCategory, VaultFile, VaultFolder } from '../types/domain';
+import type {
+  DateGroupingSource,
+  FileCategoryFilter,
+  MediaCategory,
+  VaultFile,
+  VaultFolder,
+} from '../types/domain';
 
 export function formatBytes(bytes: number | null | undefined): string {
   const safe = Math.max(0, Number(bytes || 0));
@@ -198,9 +204,36 @@ export function formatDriveDate(iso: string | null | undefined, now: Date = new 
   return d.getFullYear() === now.getFullYear() ? label : `${label}, ${d.getFullYear()}`;
 }
 
-export function getEffectiveCaptureTimestamp(file: VaultFile): number {
+function parseTimestampCandidate(raw: string | number | null | undefined): number {
+  if (raw === null || raw === undefined || raw === '') return 0;
+  const asNumber = Number(raw);
+  if (Number.isFinite(asNumber) && asNumber > 1_000_000_000) {
+    return asNumber < 10_000_000_000 ? asNumber * 1000 : asNumber;
+  }
+  if (typeof raw === 'string') {
+    const parsed = Date.parse(raw);
+    if (Number.isFinite(parsed) && parsed > 0) {
+      return parsed;
+    }
+  }
+  return 0;
+}
+
+export function getEffectiveCaptureTimestamp(
+  file: VaultFile,
+  dateSource: DateGroupingSource = 'photo_date'
+): number {
+  if (dateSource === 'upload_date') {
+    for (const raw of [file.uploaded_at, file.updated_at]) {
+      const ts = parseTimestampCandidate(raw);
+      if (ts > 0) return ts;
+    }
+    return 0;
+  }
+
   const meta = file.customMetadata || {};
-  const candidates = [
+  const photoCandidates = [
+    file.captured_at,
     meta.capture_date,
     meta.captureDate,
     meta.date_taken,
@@ -210,19 +243,10 @@ export function getEffectiveCaptureTimestamp(file: VaultFile): number {
     meta.source_modified_at,
     meta.sourceModifiedAt,
     meta.lastModified,
-    file.uploaded_at,
-    file.updated_at,
   ];
-  for (const raw of candidates) {
-    if (!raw) continue;
-    const asNumber = Number(raw);
-    if (Number.isFinite(asNumber) && asNumber > 1_000_000_000) {
-      return asNumber < 10_000_000_000 ? asNumber * 1000 : asNumber;
-    }
-    const parsed = Date.parse(raw);
-    if (Number.isFinite(parsed) && parsed > 0) {
-      return parsed;
-    }
+  for (const raw of photoCandidates) {
+    const ts = parseTimestampCandidate(raw);
+    if (ts > 0) return ts;
   }
   return 0;
 }
@@ -236,13 +260,14 @@ export interface FileMonthGroup {
 
 export function groupFilesByMonthYear(
   files: VaultFile[],
-  sortOrder: 'desc' | 'asc' = 'desc'
+  sortOrder: 'desc' | 'asc' = 'desc',
+  dateSource: DateGroupingSource = 'photo_date'
 ): FileMonthGroup[] {
   if (files.length === 0) return [];
   const buckets = new Map<string, FileMonthGroup>();
 
   for (const file of files) {
-    const ts = getEffectiveCaptureTimestamp(file);
+    const ts = getEffectiveCaptureTimestamp(file, dateSource);
     let sortKey = -1;
     let label = 'Unknown Date';
     if (ts > 0) {
@@ -270,6 +295,8 @@ export function groupFilesByMonthYear(
       const sb = b.sortKey < 0 ? Number.MAX_SAFE_INTEGER : b.sortKey;
       return sa - sb;
     }
+    if (a.sortKey < 0 && b.sortKey >= 0) return 1;
+    if (b.sortKey < 0 && a.sortKey >= 0) return -1;
     return b.sortKey - a.sortKey;
   });
   return groups;

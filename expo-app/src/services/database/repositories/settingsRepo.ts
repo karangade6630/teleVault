@@ -1,5 +1,10 @@
 import { getDatabase } from '../database';
-import type { AutoBackupConfig, LifecycleRule, ThemeMode } from '../../../types/domain';
+import type {
+  AutoBackupConfig,
+  DateGroupingSource,
+  LifecycleRule,
+  ThemeMode,
+} from '../../../types/domain';
 
 export const DEFAULT_LOCAL_METADATA_LIMIT = 50;
 export const MIN_LOCAL_METADATA_LIMIT = 5;
@@ -48,6 +53,15 @@ export async function getSavedThemeMode(): Promise<ThemeMode> {
 
 export async function saveThemeMode(mode: ThemeMode): Promise<void> {
   await setSetting('theme_mode', mode);
+}
+
+export async function getDateGroupingSource(): Promise<DateGroupingSource> {
+  const raw = await getSetting('date_grouping_source');
+  return raw === 'upload_date' ? 'upload_date' : 'photo_date';
+}
+
+export async function saveDateGroupingSource(source: DateGroupingSource): Promise<void> {
+  await setSetting('date_grouping_source', source);
 }
 
 const DEFAULT_AUTO_BACKUP_CONFIG: AutoBackupConfig = {

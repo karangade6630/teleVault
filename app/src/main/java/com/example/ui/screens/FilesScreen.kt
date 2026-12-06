@@ -60,19 +60,24 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.data.local.VaultFileEntity
 import com.example.data.local.VaultFolderEntity
+import com.example.data.model.DateGroupingSource
 import com.example.data.model.FilesViewMode
 import com.example.data.model.MediaCategory
 import com.example.data.model.SortOption
 import com.example.data.model.VaultFormatters
+import com.example.ui.components.DateSourceTogglePill
+import com.example.ui.components.DisconnectedChannelBanner
 import com.example.ui.components.FileGridSection
 import com.example.ui.components.FileListRow
 import com.example.ui.components.FolderPickerDialog
 import com.example.ui.components.FolderRowCard
 import com.example.ui.components.LazyListPaginationEffect
+import com.example.ui.components.MonthYearSectionHeader
 import com.example.ui.components.PagedListFooter
 import com.example.ui.components.VaultEmptyState
 import com.example.ui.components.VaultFilterSortHeader
 import com.example.ui.components.ViewModeToggleButton
+import com.example.ui.components.groupFilesByMonthYear
 import com.example.ui.theme.LocalTeleVaultColors
 import com.example.ui.viewmodel.VaultUiState
 
@@ -84,7 +89,9 @@ fun FilesScreen(
     onOpenFolder: (VaultFolderEntity) -> Unit,
     onOpenFile: (VaultFileEntity) -> Unit,
     onUploadClick: () -> Unit,
+    onConfigureChannel: () -> Unit = {},
     onSetViewMode: (FilesViewMode) -> Unit,
+    onDateSourceChange: (DateGroupingSource) -> Unit = {},
     onCategoryFilterChange: (MediaCategory) -> Unit,
     onSearchQueryChange: (String) -> Unit,
     onSortChange: (SortOption) -> Unit,
@@ -238,37 +245,66 @@ fun FilesScreen(
                 }
             }
 
+            if (!state.channelConfig.isConnected) {
+                item {
+                    DisconnectedChannelBanner(
+                        channel = state.channelConfig,
+                        onConnectChannel = onConfigureChannel
+                    )
+                }
+            }
+
             item {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilterChip(
-                            selected = !showTrash,
-                            onClick = {
-                                showTrash = false
-                                onClearSelection()
-                            },
-                            label = { Text("All (${state.totalActiveFiles})", maxLines = 1, softWrap = false) },
-                            modifier = Modifier.testTag("filter_all_objects")
-                        )
-                        FilterChip(
-                            selected = showTrash,
-                            onClick = {
-                                showTrash = true
-                                onClearSelection()
-                            },
-                            label = { Text("Trash (${state.trashedCount})", maxLines = 1, softWrap = false) },
-                            modifier = Modifier.testTag("filter_trash")
-                        )
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            FilterChip(
+                                selected = !showTrash,
+                                onClick = {
+                                    showTrash = false
+                                    onClearSelection()
+                                },
+                                label = { Text("All (${state.totalActiveFiles})", maxLines = 1, softWrap = false) },
+                                modifier = Modifier.testTag("filter_all_objects")
+                            )
+                            FilterChip(
+                                selected = showTrash,
+                                onClick = {
+                                    showTrash = true
+                                    onClearSelection()
+                                },
+                                label = { Text("Trash (${state.trashedCount})", maxLines = 1, softWrap = false) },
+                                modifier = Modifier.testTag("filter_trash")
+                            )
+                        }
+                        if (!showTrash) {
+                            ViewModeToggleButton(
+                                viewMode = state.filesViewMode,
+                                onChange = onSetViewMode
+                            )
+                        }
                     }
                     if (!showTrash) {
-                        ViewModeToggleButton(
-                            viewMode = state.filesViewMode,
-                            onChange = onSetViewMode
-                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "Group by",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = ext.mutedText
+                            )
+                            DateSourceTogglePill(
+                                dateSource = state.dateGroupingSource,
+                                onChange = onDateSourceChange,
+                                testTagPrefix = "files"
+                            )
+                        }
                     }
                 }
             }
@@ -341,8 +377,8 @@ fun FilesScreen(
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
                         shape = MaterialTheme.shapes.large,
-                        color = ext.skyBadgeBg,
-                        border = BorderStroke(1.dp, ext.skyBadgeBorder)
+                        color = ext.selectedSurfaceBg,
+                        border = BorderStroke(1.dp, ext.selectedBorder)
                     ) {
                         Column(modifier = Modifier.padding(12.dp)) {
                             Row(
@@ -452,7 +488,7 @@ fun FilesScreen(
                             }
                         }
                     }
-                    displayedFiles.isEmpty() && (hasActiveFilterOrQuery || rootFolders.isEmpty()) -> {
+                    displayedFiles.isEmpty() && state.channelConfig.isConnected && (hasActiveFilterOrQuery || rootFolders.isEmpty()) -> {
                         item {
                             VaultEmptyState(
                                 title = if (hasActiveFilterOrQuery) "No Matching Files" else "Your Cloud Drive is Empty",
@@ -467,44 +503,54 @@ fun FilesScreen(
                         }
                     }
                     displayedFiles.isNotEmpty() -> {
-                        if (state.filesViewMode == FilesViewMode.GRID) {
-                            item {
-                                FileGridSection(
-                                    files = displayedFiles,
-                                    thumbnailPaths = state.thumbnailPaths,
-                                    selectionMode = state.selectionMode,
-                                    selectedIds = state.selectedFileIds,
-                                    onToggleSelect = onToggleSelect,
-                                    onFileClick = onOpenFile
+                        val groupedSections = groupFilesByMonthYear(displayedFiles, state.dateGroupingSource)
+                        groupedSections.forEach { (monthHeader, sectionFiles) ->
+                            item(key = "header_$monthHeader") {
+                                MonthYearSectionHeader(
+                                    title = monthHeader,
+                                    count = sectionFiles.size
                                 )
                             }
-                        } else {
-                            item {
-                                Surface(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    shape = MaterialTheme.shapes.large,
-                                    color = MaterialTheme.colorScheme.surface,
-                                    border = BorderStroke(1.dp, ext.cardBorder)
-                                ) {
-                                    Column {
-                                        displayedFiles.forEachIndexed { idx, file ->
-                                            FileListRow(
-                                                file = file,
-                                                thumbnailPath = state.thumbnailPaths[file.id],
-                                                selectable = state.selectionMode,
-                                                selected = file.id in state.selectedFileIds,
-                                                onToggleSelect = { onToggleSelect(file.id) },
-                                                onLongClick = { onToggleSelect(file.id) },
-                                                onClick = {
-                                                    if (state.selectionMode) {
-                                                        onToggleSelect(file.id)
-                                                    } else {
-                                                        onOpenFile(file)
+                            if (state.filesViewMode == FilesViewMode.GRID) {
+                                item(key = "grid_$monthHeader") {
+                                    FileGridSection(
+                                        files = sectionFiles,
+                                        thumbnailPaths = state.thumbnailPaths,
+                                        selectionMode = state.selectionMode,
+                                        selectedIds = state.selectedFileIds,
+                                        onToggleSelect = onToggleSelect,
+                                        onFileClick = onOpenFile
+                                    )
+                                }
+                            } else {
+                                item(key = "list_$monthHeader") {
+                                    Surface(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        shape = MaterialTheme.shapes.large,
+                                        color = MaterialTheme.colorScheme.surface,
+                                        border = BorderStroke(1.dp, ext.cardBorder)
+                                    ) {
+                                        Column {
+                                            sectionFiles.forEachIndexed { idx, file ->
+                                                FileListRow(
+                                                    file = file,
+                                                    thumbnailPath = state.thumbnailPaths[file.id],
+                                                    dateSource = state.dateGroupingSource,
+                                                    selectable = state.selectionMode,
+                                                    selected = file.id in state.selectedFileIds,
+                                                    onToggleSelect = { onToggleSelect(file.id) },
+                                                    onLongClick = { onToggleSelect(file.id) },
+                                                    onClick = {
+                                                        if (state.selectionMode) {
+                                                            onToggleSelect(file.id)
+                                                        } else {
+                                                            onOpenFile(file)
+                                                        }
                                                     }
+                                                )
+                                                if (idx < sectionFiles.lastIndex) {
+                                                    HorizontalDivider(color = ext.cardBorder)
                                                 }
-                                            )
-                                            if (idx < displayedFiles.lastIndex) {
-                                                HorizontalDivider(color = ext.cardBorder)
                                             }
                                         }
                                     }

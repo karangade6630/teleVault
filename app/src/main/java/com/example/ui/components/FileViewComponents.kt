@@ -71,14 +71,132 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.example.data.local.VaultFileEntity
 import com.example.data.model.BackupItemStatus
+import com.example.data.model.DateGroupingSource
 import com.example.data.model.FilesViewMode
 import com.example.data.model.LiveBackupItem
 import com.example.data.model.MediaCategory
 import com.example.data.model.VaultFormatters
 import com.example.ui.theme.LocalTeleVaultColors
+import com.example.ui.theme.PureWhite
+import com.example.ui.theme.Sky800
 import java.io.File
+
+@Composable
+fun DateSourceTogglePill(
+    dateSource: DateGroupingSource,
+    onChange: (DateGroupingSource) -> Unit,
+    testTagPrefix: String = "files",
+    modifier: Modifier = Modifier
+) {
+    val ext = LocalTeleVaultColors.current
+    SingleChoiceSegmentedButtonRow(
+        modifier = modifier.testTag("${testTagPrefix}_date_source_toggle")
+    ) {
+        DateGroupingSource.entries.forEachIndexed { index, source ->
+            val selected = dateSource == source
+            SegmentedButton(
+                selected = selected,
+                onClick = { onChange(source) },
+                shape = SegmentedButtonDefaults.itemShape(index = index, count = DateGroupingSource.entries.size),
+                colors = SegmentedButtonDefaults.colors(
+                    activeContainerColor = Sky800,
+                    activeContentColor = PureWhite,
+                    activeBorderColor = ext.selectedBorder,
+                    inactiveContainerColor = MaterialTheme.colorScheme.surface,
+                    inactiveContentColor = MaterialTheme.colorScheme.onSurfaceVariant
+                ),
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .testTag("${testTagPrefix}_date_source_${source.name.lowercase()}"),
+                icon = {}
+            ) {
+                Text(
+                    text = source.label,
+                    style = MaterialTheme.typography.labelMedium,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun MonthYearSectionHeader(
+    title: String,
+    count: Int,
+    modifier: Modifier = Modifier
+) {
+    val ext = LocalTeleVaultColors.current
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(top = 6.dp, bottom = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onBackground,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        Surface(
+            shape = RoundedCornerShape(999.dp),
+            color = ext.subtleSurface
+        ) {
+            Text(
+                text = count.toString(),
+                style = MaterialTheme.typography.labelSmall,
+                color = ext.mutedText,
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+            )
+        }
+    }
+}
+
+fun resolveFileDisplayTimestamp(file: VaultFileEntity, dateSource: DateGroupingSource): Long {
+    return when (dateSource) {
+        DateGroupingSource.PHOTO_DATE -> {
+            file.capturedAt.takeIf { it > 0L }
+                ?: file.sourceModifiedAt.takeIf { it > 0L }
+                ?: 0L
+        }
+        DateGroupingSource.UPLOAD_DATE -> {
+            file.uploadedAt.takeIf { it > 0L }
+                ?: file.updatedAt.takeIf { it > 0L }
+                ?: 0L
+        }
+    }
+}
+
+fun groupFilesByMonthYear(
+    files: List<VaultFileEntity>,
+    dateSource: DateGroupingSource
+): List<Pair<String, List<VaultFileEntity>>> {
+    if (files.isEmpty()) return emptyList()
+    val grouped = linkedMapOf<String, MutableList<VaultFileEntity>>()
+    for (file in files) {
+        val ts = resolveFileDisplayTimestamp(file, dateSource)
+        val header = VaultFormatters.formatMonthYearHeader(ts)
+        grouped.getOrPut(header) { mutableListOf() }.add(file)
+    }
+    val unknown = grouped.remove("Unknown Date")
+    val result = grouped.entries.map { it.key to it.value.toList() }.toMutableList()
+    if (!unknown.isNullOrEmpty()) {
+        result += "Unknown Date" to unknown.toList()
+    }
+    return result
+}
 
 @Composable
 fun ViewModeToggleButton(
@@ -195,10 +313,10 @@ private fun FileGridTile(
         modifier = modifier
             .aspectRatio(1f)
             .clip(MaterialTheme.shapes.medium)
-            .background(ext.subtleSurface)
+            .background(if (selected) ext.selectedSurfaceBg else ext.subtleSurface)
             .then(
                 if (selected) {
-                    Modifier.border(2.5.dp, MaterialTheme.colorScheme.primary, MaterialTheme.shapes.medium)
+                    Modifier.border(2.5.dp, ext.selectedBorder, MaterialTheme.shapes.medium)
                 } else {
                     Modifier.border(1.dp, ext.cardBorder, MaterialTheme.shapes.medium)
                 }
@@ -306,15 +424,28 @@ private fun FileGridTile(
             }
         }
 
+        if (selected) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(ext.selectedOverlayBg)
+            )
+        }
+
         if (selectable) {
             Box(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
                     .padding(6.dp)
-                    .size(24.dp)
+                    .size(26.dp)
                     .clip(CircleShape)
                     .background(
-                        if (selected) MaterialTheme.colorScheme.primary else Color.Black.copy(alpha = 0.45f)
+                        if (selected) ext.selectedBorder else Color.Black.copy(alpha = 0.50f)
+                    )
+                    .border(
+                        width = 1.5.dp,
+                        color = if (selected) PureWhite else Color.White.copy(alpha = 0.7f),
+                        shape = CircleShape
                     ),
                 contentAlignment = Alignment.Center
             ) {
@@ -322,7 +453,7 @@ private fun FileGridTile(
                     Icon(
                         imageVector = Icons.Filled.CheckCircle,
                         contentDescription = "Selected",
-                        tint = MaterialTheme.colorScheme.onPrimary,
+                        tint = PureWhite,
                         modifier = Modifier.size(18.dp)
                     )
                 }
@@ -470,16 +601,33 @@ fun RenameFileDialog(
     onConfirm: (String) -> Unit,
     onDismiss: () -> Unit
 ) {
+    val ext = LocalTeleVaultColors.current
     var nameInput by remember(currentName) { mutableStateOf(currentName) }
-    AlertDialog(
+    Dialog(
         onDismissRequest = onDismiss,
-        title = { Text("Rename File") },
-        text = {
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false
+        )
+    ) {
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .imePadding()
+                .padding(16.dp)
+                .widthIn(max = 480.dp),
+            shape = MaterialTheme.shapes.extraLarge,
+            color = MaterialTheme.colorScheme.surface,
+            border = BorderStroke(1.dp, ext.cardBorder)
+        ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .verticalScroll(rememberScrollState())
+                    .padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
+                Text("Rename File", style = MaterialTheme.typography.titleLarge)
                 OutlinedTextField(
                     value = nameInput,
                     onValueChange = { nameInput = it },
@@ -489,23 +637,30 @@ fun RenameFileDialog(
                         .fillMaxWidth()
                         .testTag("rename_file_input")
                 )
-            }
-        },
-        confirmButton = {
-            TextButton(
-                enabled = nameInput.isNotBlank() && nameInput.trim() != currentName,
-                onClick = { onConfirm(nameInput.trim()) },
-                modifier = Modifier.testTag("rename_file_confirm_button")
-            ) {
-                Text("Save")
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Cancel")
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End
+                ) {
+                    TextButton(
+                        onClick = onDismiss,
+                        modifier = Modifier.heightIn(min = 48.dp)
+                    ) {
+                        Text("Cancel")
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    Button(
+                        enabled = nameInput.isNotBlank() && nameInput.trim() != currentName,
+                        onClick = { onConfirm(nameInput.trim()) },
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("rename_file_confirm_button")
+                    ) {
+                        Text("Save")
+                    }
+                }
             }
         }
-    )
+    }
 }
 
 @Composable

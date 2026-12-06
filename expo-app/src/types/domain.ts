@@ -60,6 +60,35 @@ export interface FolderUpsertInput {
   syncStatus?: string;
 }
 
+export type DateGroupingSource = 'photo_date' | 'upload_date';
+
+export type ChannelConnectionStatus =
+  | 'connected'
+  | 'disconnected'
+  | 'missing_or_deleted'
+  | 'permission_denied'
+  | 'offline_unverified';
+
+export interface ChannelVerificationResult {
+  accessible: boolean;
+  canPost: boolean;
+  canDelete: boolean;
+  title: string;
+  pts: number;
+  status: ChannelConnectionStatus;
+  reasonCode?: string;
+  message?: string;
+}
+
+export type BackupErrorCode =
+  | 'PERMISSION_REVOKED'
+  | 'FILE_MISSING'
+  | 'WAITING_FOR_CHANNEL'
+  | 'EMPTY_FILE'
+  | 'NETWORK_ERROR'
+  | 'TELEGRAM_ERROR'
+  | 'UNKNOWN';
+
 export interface VaultFile {
   id: string;
   folder_id: string;
@@ -72,6 +101,7 @@ export interface VaultFile {
   thumbnail_path: string | null;
   uploaded_at: string;
   updated_at: string;
+  captured_at?: string | null;
   deleted_at: string | null;
   sync_status: string;
   cacheControl: string;
@@ -93,6 +123,8 @@ export interface FileUpsertInput {
   thumbnailPath?: string | null;
   uploadedAt: string;
   updatedAt: string;
+  capturedAt?: string | null;
+  sourceModifiedAt?: string | null;
   deletedAt?: string | null;
   syncStatus?: string;
   cacheControl?: string;
@@ -168,7 +200,13 @@ export interface PickedCollectionAsset {
 export interface BackupFolderSource {
   id: string;
   name: string;
-  kind: 'media_album' | 'saf_directory' | 'ios_files_dir' | 'ios_picked_dir' | 'picked_collection';
+  kind:
+    | 'media_album'
+    | 'saf_directory'
+    | 'ios_files_dir'
+    | 'ios_picked_dir'
+    | 'picked_collection'
+    | 'app_backup_dir';
   assetCount?: number;
   permissionMissing?: boolean;
   lastError?: string | null;
@@ -237,6 +275,7 @@ export interface FailedBackupItem {
   fileSize: number;
   mediaTypeHint: 'photo' | 'video' | 'audio' | 'document';
   errorReason: string;
+  errorCode?: BackupErrorCode | null;
   retryable: boolean;
   failedAt: string;
 }

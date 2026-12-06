@@ -45,6 +45,7 @@ import com.example.data.model.MediaCategory
 import com.example.data.model.TransferStatus
 import com.example.data.model.VaultFormatters
 import com.example.ui.components.ChannelStorageSummaryCard
+import com.example.ui.components.DisconnectedChannelBanner
 import com.example.ui.components.FileListRow
 import com.example.ui.components.StorageChannelCard
 import com.example.ui.components.VaultEmptyState
@@ -143,6 +144,15 @@ fun DashboardScreen(
                     onSync = onSyncChannel,
                     onConfigure = onConfigureChannel
                 )
+            }
+
+            if (!state.channelConfig.isConnected) {
+                item {
+                    DisconnectedChannelBanner(
+                        channel = state.channelConfig,
+                        onConnectChannel = onConfigureChannel
+                    )
+                }
             }
 
             item {
@@ -287,12 +297,21 @@ fun DashboardScreen(
 
             if (totalCount == 0 && state.files.isEmpty()) {
                 item {
-                    VaultEmptyState(
-                        title = "Your Cloud Vault is Empty",
-                        description = "Pick photos, videos, or documents to store locally and optionally upload straight to your private Telegram channel.",
-                        actionLabel = "Upload First File",
-                        onAction = onUploadClick
-                    )
+                    if (!state.channelConfig.isConnected) {
+                        VaultEmptyState(
+                            title = "No Telegram Channel Connected",
+                            description = "Connect or create a Telegram channel to view synced cloud files. Local phone files remain untouched.",
+                            actionLabel = "Connect Channel",
+                            onAction = onConfigureChannel
+                        )
+                    } else {
+                        VaultEmptyState(
+                            title = "Your Cloud Vault is Empty",
+                            description = "Pick photos, videos, or documents to store locally and optionally upload straight to your private Telegram channel.",
+                            actionLabel = "Upload First File",
+                            onAction = onUploadClick
+                        )
+                    }
                 }
             } else {
                 item {
@@ -308,6 +327,7 @@ fun DashboardScreen(
                                 FileListRow(
                                     file = file,
                                     thumbnailPath = state.thumbnailPaths[file.id],
+                                    dateSource = state.dateGroupingSource,
                                     onClick = { onOpenFile(file) },
                                     onMore = { onMoreFile(file) }
                                 )

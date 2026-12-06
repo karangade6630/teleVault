@@ -46,7 +46,16 @@ class MtprotoException(
     val code: String,
     val waitSeconds: Int? = null,
     override val message: String
-) : Exception(message)
+) : Exception(message) {
+    val isChannelUnavailable: Boolean
+        get() = code == "CHANNEL_UNAVAILABLE"
+
+    val isChannelPermissionDenied: Boolean
+        get() = code == "CHANNEL_PERMISSION_DENIED"
+
+    val isTransientNetwork: Boolean
+        get() = code == "NETWORK_TIMEOUT" || code == "BRIDGE_RESET" || code == "FLOOD_WAIT"
+}
 
 @Serializable
 data class TelegramUserInfo(
@@ -104,6 +113,28 @@ data class ChannelHistoryResult(
     val messages: List<RemoteChannelMessage>,
     val oldestMessageId: Long = 0L,
     val hasMore: Boolean = false
+)
+
+data class ChannelVerificationResult(
+    val accessible: Boolean,
+    val canPost: Boolean,
+    val canDelete: Boolean,
+    val title: String = "",
+    val pts: Int = 0,
+    val reasonCode: String? = null,
+    val message: String? = null
+) {
+    val transientNetworkError: Boolean
+        get() = reasonCode != null && accessible
+}
+
+data class ChannelDiffResult(
+    val pts: Int,
+    val title: String,
+    val diffTooLong: Boolean,
+    val newMessages: List<RemoteChannelMessage>,
+    val deletedMessageIds: Set<Long>,
+    val verifiedMessageIds: Set<Long>
 )
 
 class TelegramMtprotoClient(
@@ -693,6 +724,41 @@ class TelegramMtprotoClient(
         }
     }
 
+    suspend fun verifyChannelAccess(
+        channelId: String,
+        accessHash: String
+    ): ChannelVerificationResult {
+        if (channelId.isBlank() || accessHash.isBlank()) {
+            return ChannelVerificationResult(
+                accessible = false,
+                canPost = false,
+                canDelete = false,
+                reasonCode = "CHANNEL_UNAVAILABLE",
+                message = "No Telegram channel configured."
+            )
+        }
+        return withMtprotoRecovery(retryOnce = true) {
+            ensureConfigured()
+            val res = invokeBridge(
+                "verifyChannelAccess",
+                buildJsonObject {
+                    put("channelId", channelId)
+                    put("accessHash", accessHash)
+                },
+                timeoutMs = 30_000L
+            )
+            ChannelVerificationResult(
+                accessible = res["accessible"]?.jsonPrimitive?.booleanOrNull == true,
+                canPost = res["canPost"]?.jsonPrimitive?.booleanOrNull == true,
+                canDelete = res["canDelete"]?.jsonPrimitive?.booleanOrNull == true,
+                title = res["title"]?.jsonPrimitive?.content ?: "",
+                pts = res["pts"]?.jsonPrimitive?.intOrNull ?: 0,
+                reasonCode = res["reasonCode"]?.jsonPrimitive?.takeIf { it.isString }?.content,
+                message = res["message"]?.jsonPrimitive?.takeIf { it.isString }?.content
+            )
+        }
+    }
+
     suspend fun fetchChannelHistory(
         channelId: String,
         accessHash: String,
@@ -716,13 +782,68 @@ class TelegramMtprotoClient(
         val title = res["title"]?.jsonPrimitive?.content ?: ""
         val oldestMessageId = res["oldestMessageId"]?.jsonPrimitive?.longOrNull ?: offsetId
         val hasMore = res["hasMore"]?.jsonPrimitive?.booleanOrNull ?: false
-        val msgs = (res["messages"] as? JsonArray)
+        val msgs = parseRemoteMessages(res["messages"] as? JsonArray, channelId)
+        ChannelHistoryResult(
+            pts = pts,
+            title = title,
+            messages = msgs,
+            oldestMessageId = oldestMessageId,
+            hasMore = hasMore
+        )
+    }
+
+    suspend fun fetchChannelStateAndDiff(
+        channelId: String,
+        accessHash: String,
+        lastPts: Int,
+        trackedMessageIds: List<Long>,
+        diffLimit: Int = 100
+    ): ChannelDiffResult = withMtprotoRecovery(retryOnce = true) {
+        ensureConfigured()
+        val cleanTracked = trackedMessageIds.filter { it > 0L }.distinct()
+        val res = invokeBridge(
+            "fetchChannelStateAndDiff",
+            buildJsonObject {
+                put("channelId", channelId)
+                put("accessHash", accessHash)
+                put("lastPts", lastPts)
+                put("diffLimit", diffLimit)
+                put("trackedMessageIds", JsonArray(cleanTracked.map { JsonPrimitive(it) }))
+            },
+            timeoutMs = 75_000L
+        )
+        val pts = res["pts"]?.jsonPrimitive?.intOrNull ?: lastPts
+        val title = res["title"]?.jsonPrimitive?.content ?: ""
+        val diffTooLong = res["diffTooLong"]?.jsonPrimitive?.booleanOrNull == true
+        val newMessages = parseRemoteMessages(res["newMessages"] as? JsonArray, channelId)
+        val deletedIds = (res["deletedMessageIds"] as? JsonArray)
+            ?.mapNotNull { it.jsonPrimitive.longOrNull }
+            ?.filter { it > 0L }
+            ?.toSet()
+            ?: emptySet()
+        val verifiedIds = (res["verifiedMessageIds"] as? JsonArray)
+            ?.mapNotNull { it.jsonPrimitive.longOrNull }
+            ?.filter { it > 0L }
+            ?.toSet()
+            ?: emptySet()
+        ChannelDiffResult(
+            pts = pts,
+            title = title,
+            diffTooLong = diffTooLong,
+            newMessages = newMessages,
+            deletedMessageIds = deletedIds,
+            verifiedMessageIds = verifiedIds
+        )
+    }
+
+    private fun parseRemoteMessages(array: JsonArray?, fallbackChannelId: String): List<RemoteChannelMessage> {
+        return array
             ?.mapNotNull { it as? JsonObject }
             ?.mapNotNull { obj ->
                 val id = obj["messageId"]?.jsonPrimitive?.longOrNull ?: return@mapNotNull null
                 RemoteChannelMessage(
                     messageId = id,
-                    channelId = obj["channelId"]?.jsonPrimitive?.content ?: channelId,
+                    channelId = obj["channelId"]?.jsonPrimitive?.content ?: fallbackChannelId,
                     caption = obj["caption"]?.jsonPrimitive?.content ?: "",
                     dateEpochMillis = obj["dateEpochMillis"]?.jsonPrimitive?.longOrNull ?: 0L,
                     hasDocument = obj["hasDocument"]?.jsonPrimitive?.booleanOrNull == true,
@@ -734,13 +855,6 @@ class TelegramMtprotoClient(
                 )
             }
             ?: emptyList()
-        ChannelHistoryResult(
-            pts = pts,
-            title = title,
-            messages = msgs,
-            oldestMessageId = oldestMessageId,
-            hasMore = hasMore
-        )
     }
 
     suspend fun batchFetchThumbnails(

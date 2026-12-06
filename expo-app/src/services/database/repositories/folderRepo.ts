@@ -88,3 +88,8 @@ export async function restoreFolderRecord(folderId: string, restoredAt: string):
     [restoredAt, folderId]
   );
 }
+
+export async function purgeNonRootFolders(): Promise<void> {
+  const db = await getDatabase();
+  await db.runAsync("DELETE FROM folders WHERE id != 'root'");
+}

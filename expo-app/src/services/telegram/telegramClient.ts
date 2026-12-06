@@ -3,7 +3,11 @@ import { TelegramClient } from 'telegram';
 import { Logger, LogLevel } from 'telegram/extensions/Logger';
 import { StringSession } from 'telegram/sessions/StringSession';
 import { SECURE_KEYS } from '../../constants/telegram';
-import type { NormalizedTelegramError, TelegramUser } from '../../types/domain';
+import type {
+  ChannelConnectionStatus,
+  NormalizedTelegramError,
+  TelegramUser,
+} from '../../types/domain';
 
 let clientInstance: TelegramClient | null = null;
 let pendingConnectPromise: Promise<TelegramClient> | null = null;
@@ -142,6 +146,76 @@ export function isAuthInvalidTelegramError(error: unknown): boolean {
     raw.includes('SESSION_EXPIRED') ||
     raw.includes('AUTH_KEY_DUPLICATED') ||
     raw.includes('USER_DEACTIVATED')
+  );
+}
+
+const MISSING_CHANNEL_ERRORS = [
+  'CHANNEL_INVALID',
+  'CHANNEL_PRIVATE',
+  'USER_BANNED_IN_CHANNEL',
+  'CHAT_ID_INVALID',
+  'CHANNEL_PUBLIC_GROUP_NA',
+  'CHAT_NOT_FOUND',
+  'PEER_ID_INVALID',
+];
+
+const PERMISSION_CHANNEL_ERRORS = [
+  'CHAT_ADMIN_REQUIRED',
+  'CHAT_WRITE_FORBIDDEN',
+  'CHAT_SEND_MEDIA_FORBIDDEN',
+  'CHAT_SEND_DOCS_FORBIDDEN',
+  'RIGHT_FORBIDDEN',
+];
+
+export function classifyChannelError(error: unknown): {
+  fatal: boolean;
+  status: ChannelConnectionStatus;
+  code: string;
+  message: string;
+} {
+  const errObj = error as { errorMessage?: string; message?: string; code?: string } | null | undefined;
+  const raw = String(errObj?.errorMessage || errObj?.message || error || '');
+  const upper = raw.toUpperCase();
+  const code = String(errObj?.code || '');
+
+  for (const key of MISSING_CHANNEL_ERRORS) {
+    if (upper.includes(key) || code === key) {
+      return {
+        fatal: true,
+        status: 'missing_or_deleted',
+        code: key,
+        message: 'Connected Telegram channel was deleted or is no longer accessible.',
+      };
+    }
+  }
+  for (const key of PERMISSION_CHANNEL_ERRORS) {
+    if (upper.includes(key) || code === key) {
+      return {
+        fatal: true,
+        status: 'permission_denied',
+        code: key,
+        message: 'You no longer have permission to post or manage files in this Telegram channel.',
+      };
+    }
+  }
+  return {
+    fatal: false,
+    status: isTransientTelegramError(error) ? 'offline_unverified' : 'connected',
+    code: code || 'UNKNOWN',
+    message: raw,
+  };
+}
+
+export function isDeletePermissionError(error: unknown): boolean {
+  const errObj = error as { errorMessage?: string; message?: string; code?: string } | null | undefined;
+  const upper = String(
+    errObj?.errorMessage || errObj?.message || errObj?.code || error || ''
+  ).toUpperCase();
+  return (
+    upper.includes('CHAT_DELETE_FORBIDDEN') ||
+    upper.includes('MESSAGE_DELETE_FORBIDDEN') ||
+    upper.includes('CHAT_ADMIN_REQUIRED') ||
+    upper.includes('RIGHT_FORBIDDEN')
   );
 }
 

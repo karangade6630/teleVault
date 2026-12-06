@@ -62,18 +62,23 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.data.local.VaultFileEntity
 import com.example.data.local.VaultFolderEntity
+import com.example.data.model.DateGroupingSource
 import com.example.data.model.FilesViewMode
 import com.example.data.model.MediaCategory
 import com.example.data.model.SortOption
+import com.example.ui.components.DateSourceTogglePill
+import com.example.ui.components.DisconnectedChannelBanner
 import com.example.ui.components.FileGridSection
 import com.example.ui.components.FileListRow
 import com.example.ui.components.FolderPickerDialog
 import com.example.ui.components.FolderRowCard
 import com.example.ui.components.LazyListPaginationEffect
+import com.example.ui.components.MonthYearSectionHeader
 import com.example.ui.components.PagedListFooter
 import com.example.ui.components.VaultEmptyState
 import com.example.ui.components.VaultFilterSortHeader
 import com.example.ui.components.ViewModeToggleButton
+import com.example.ui.components.groupFilesByMonthYear
 import com.example.ui.theme.LocalTeleVaultColors
 import com.example.ui.viewmodel.VaultUiState
 
@@ -84,6 +89,7 @@ fun FolderDetailScreen(
     state: VaultUiState,
     onOpenFolderDetail: (String) -> Unit,
     onBack: () -> Unit,
+    onConfigureChannel: () -> Unit = {},
     onCreateSubfolder: (String, String) -> Unit,
     onRenameFolder: (String, String) -> Unit,
     onDeleteFolder: (String) -> Unit,
@@ -91,6 +97,7 @@ fun FolderDetailScreen(
     onOpenFile: (VaultFileEntity) -> Unit,
     onUploadHere: () -> Unit,
     onSetViewMode: (FilesViewMode) -> Unit,
+    onDateSourceChange: (DateGroupingSource) -> Unit = {},
     onCategoryFilterChange: (MediaCategory) -> Unit,
     onSearchQueryChange: (String) -> Unit,
     onSortChange: (SortOption) -> Unit,
@@ -220,51 +227,78 @@ fun FolderDetailScreen(
                 contentPadding = PaddingValues(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                item {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            OutlinedButton(
-                                onClick = { showSubfolderInput = !showSubfolderInput },
-                                modifier = Modifier.heightIn(min = 48.dp)
-                            ) {
-                                Icon(Icons.Outlined.CreateNewFolder, contentDescription = null)
-                                Spacer(Modifier.width(6.dp))
-                                Text("Subfolder", maxLines = 1, softWrap = false)
-                            }
-                            if (currentFolder != null && currentFolder.id != "root") {
-                                OutlinedButton(
-                                    onClick = { showRenameInput = !showRenameInput },
-                                    modifier = Modifier.heightIn(min = 48.dp)
-                                ) {
-                                    Icon(Icons.Outlined.Edit, contentDescription = null)
-                                    Spacer(Modifier.width(6.dp))
-                                    Text("Rename", maxLines = 1, softWrap = false)
-                                }
-                                OutlinedButton(
-                                    onClick = { confirmDelete = true },
-                                    modifier = Modifier.heightIn(min = 48.dp)
-                                ) {
-                                    Icon(
-                                        Icons.Outlined.Delete,
-                                        contentDescription = "Delete folder",
-                                        tint = MaterialTheme.colorScheme.error
-                                    )
-                                }
-                            }
-                        }
-                        Spacer(Modifier.width(8.dp))
-                        ViewModeToggleButton(
-                            viewMode = state.filesViewMode,
-                            onChange = onSetViewMode
+                if (!state.channelConfig.isConnected) {
+                    item {
+                        DisconnectedChannelBanner(
+                            channel = state.channelConfig,
+                            onConnectChannel = onConfigureChannel
                         )
+                    }
+                }
+
+                item {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                OutlinedButton(
+                                    onClick = { showSubfolderInput = !showSubfolderInput },
+                                    modifier = Modifier.heightIn(min = 48.dp)
+                                ) {
+                                    Icon(Icons.Outlined.CreateNewFolder, contentDescription = null)
+                                    Spacer(Modifier.width(6.dp))
+                                    Text("Subfolder", maxLines = 1, softWrap = false)
+                                }
+                                if (currentFolder != null && currentFolder.id != "root") {
+                                    OutlinedButton(
+                                        onClick = { showRenameInput = !showRenameInput },
+                                        modifier = Modifier.heightIn(min = 48.dp)
+                                    ) {
+                                        Icon(Icons.Outlined.Edit, contentDescription = null)
+                                        Spacer(Modifier.width(6.dp))
+                                        Text("Rename", maxLines = 1, softWrap = false)
+                                    }
+                                    OutlinedButton(
+                                        onClick = { confirmDelete = true },
+                                        modifier = Modifier.heightIn(min = 48.dp)
+                                    ) {
+                                        Icon(
+                                            Icons.Outlined.Delete,
+                                            contentDescription = "Delete folder",
+                                            tint = MaterialTheme.colorScheme.error
+                                        )
+                                    }
+                                }
+                            }
+                            Spacer(Modifier.width(8.dp))
+                            ViewModeToggleButton(
+                                viewMode = state.filesViewMode,
+                                onChange = onSetViewMode
+                            )
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "Group by",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = ext.mutedText
+                            )
+                            DateSourceTogglePill(
+                                dateSource = state.dateGroupingSource,
+                                onChange = onDateSourceChange,
+                                testTagPrefix = "folder_detail"
+                            )
+                        }
                     }
                 }
 
@@ -355,8 +389,8 @@ fun FolderDetailScreen(
                         Surface(
                             modifier = Modifier.fillMaxWidth(),
                             shape = MaterialTheme.shapes.large,
-                            color = ext.skyBadgeBg,
-                            border = BorderStroke(1.dp, ext.skyBadgeBorder)
+                            color = ext.selectedSurfaceBg,
+                            border = BorderStroke(1.dp, ext.selectedBorder)
                         ) {
                             Column(modifier = Modifier.padding(12.dp)) {
                                 Row(
@@ -460,44 +494,54 @@ fun FolderDetailScreen(
                         }
                     }
                     folderFiles.isNotEmpty() -> {
-                        if (state.filesViewMode == FilesViewMode.GRID) {
-                            item {
-                                FileGridSection(
-                                    files = folderFiles,
-                                    thumbnailPaths = state.thumbnailPaths,
-                                    selectionMode = state.selectionMode,
-                                    selectedIds = state.selectedFileIds,
-                                    onToggleSelect = onToggleSelect,
-                                    onFileClick = onOpenFile
+                        val groupedSections = groupFilesByMonthYear(folderFiles, state.dateGroupingSource)
+                        groupedSections.forEach { (monthHeader, sectionFiles) ->
+                            item(key = "header_$monthHeader") {
+                                MonthYearSectionHeader(
+                                    title = monthHeader,
+                                    count = sectionFiles.size
                                 )
                             }
-                        } else {
-                            item {
-                                Surface(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    shape = MaterialTheme.shapes.large,
-                                    color = MaterialTheme.colorScheme.surface,
-                                    border = BorderStroke(1.dp, ext.cardBorder)
-                                ) {
-                                    Column {
-                                        folderFiles.forEachIndexed { idx, file ->
-                                            FileListRow(
-                                                file = file,
-                                                thumbnailPath = state.thumbnailPaths[file.id],
-                                                selectable = state.selectionMode,
-                                                selected = file.id in state.selectedFileIds,
-                                                onToggleSelect = { onToggleSelect(file.id) },
-                                                onLongClick = { onToggleSelect(file.id) },
-                                                onClick = {
-                                                    if (state.selectionMode) {
-                                                        onToggleSelect(file.id)
-                                                    } else {
-                                                        onOpenFile(file)
+                            if (state.filesViewMode == FilesViewMode.GRID) {
+                                item(key = "grid_$monthHeader") {
+                                    FileGridSection(
+                                        files = sectionFiles,
+                                        thumbnailPaths = state.thumbnailPaths,
+                                        selectionMode = state.selectionMode,
+                                        selectedIds = state.selectedFileIds,
+                                        onToggleSelect = onToggleSelect,
+                                        onFileClick = onOpenFile
+                                    )
+                                }
+                            } else {
+                                item(key = "list_$monthHeader") {
+                                    Surface(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        shape = MaterialTheme.shapes.large,
+                                        color = MaterialTheme.colorScheme.surface,
+                                        border = BorderStroke(1.dp, ext.cardBorder)
+                                    ) {
+                                        Column {
+                                            sectionFiles.forEachIndexed { idx, file ->
+                                                FileListRow(
+                                                    file = file,
+                                                    thumbnailPath = state.thumbnailPaths[file.id],
+                                                    dateSource = state.dateGroupingSource,
+                                                    selectable = state.selectionMode,
+                                                    selected = file.id in state.selectedFileIds,
+                                                    onToggleSelect = { onToggleSelect(file.id) },
+                                                    onLongClick = { onToggleSelect(file.id) },
+                                                    onClick = {
+                                                        if (state.selectionMode) {
+                                                            onToggleSelect(file.id)
+                                                        } else {
+                                                            onOpenFile(file)
+                                                        }
                                                     }
+                                                )
+                                                if (idx < sectionFiles.lastIndex) {
+                                                    HorizontalDivider(color = ext.cardBorder)
                                                 }
-                                            )
-                                            if (idx < folderFiles.lastIndex) {
-                                                HorizontalDivider(color = ext.cardBorder)
                                             }
                                         }
                                     }
@@ -512,7 +556,7 @@ fun FolderDetailScreen(
                             )
                         }
                     }
-                    hasActiveFilterOrQuery || childFolders.isEmpty() -> {
+                    state.channelConfig.isConnected && (hasActiveFilterOrQuery || childFolders.isEmpty()) -> {
                         item {
                             VaultEmptyState(
                                 title = if (hasActiveFilterOrQuery) "No Matching Files" else "This Folder is Empty",

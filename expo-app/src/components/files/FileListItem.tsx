@@ -1,11 +1,17 @@
 import React, { memo } from 'react';
 import { View, Text, Pressable } from 'react-native';
-import { Lock, CheckSquare, Square, Play, MoreVertical } from '../common/icons';
+import { Check, Lock, Play, MoreVertical } from '../common/icons';
 import { Image } from 'expo-image';
 import type { VaultFile } from '../../types/domain';
-import { classifyMimeType, formatBytes, formatDriveDate } from '../../utils/formatters';
+import {
+  classifyMimeType,
+  formatBytes,
+  formatDriveDate,
+  getEffectiveCaptureTimestamp,
+} from '../../utils/formatters';
 import { getFileVisual } from '../drive/fileVisuals';
 import { useAppTheme } from '../../theme/tokens';
+import { useViewStore } from '../../stores/viewStore';
 import { useFileThumbnail } from './useFileThumbnail';
 
 interface FileListItemProps {
@@ -28,17 +34,34 @@ function FileListItemBase({
   onToggleSelect,
   onMore,
 }: FileListItemProps) {
-  const { colors } = useAppTheme();
+  const { colors, isDark } = useAppTheme();
+  const dateGroupingSource = useViewStore((s) => s.dateGroupingSource);
   const kind = classifyMimeType(file.mime_type, file.file_name);
   const thumbUri = useFileThumbnail(file);
 
   const { Icon, color: iconColor, tint } = getFileVisual(file.mime_type, file.file_name);
-  const subtitle = [formatDriveDate(file.updated_at || file.uploaded_at), formatBytes(file.file_size)]
-    .filter(Boolean)
-    .join(' · ');
+  const effectiveTs = getEffectiveCaptureTimestamp(file, dateGroupingSource);
+  const dateLabel =
+    effectiveTs > 0
+      ? formatDriveDate(new Date(effectiveTs).toISOString())
+      : dateGroupingSource === 'photo_date'
+      ? 'Unknown Date'
+      : formatDriveDate(file.updated_at || file.uploaded_at);
+  const subtitle = [dateLabel, formatBytes(file.file_size)].filter(Boolean).join(' · ');
 
   return (
-    <View className={`flex-row items-center pl-4 pr-1 ${selected ? 'bg-sky-100 dark:bg-sky-950' : ''}`}>
+    <View
+      className="flex-row items-center pl-4 pr-1"
+      style={
+        selected
+          ? {
+              backgroundColor: isDark ? 'rgba(7, 89, 133, 0.34)' : 'rgba(7, 89, 133, 0.14)',
+              borderLeftWidth: 3.5,
+              borderLeftColor: '#075985',
+            }
+          : undefined
+      }
+    >
       {selectable ? (
         <Pressable
           onPress={() => onToggleSelect?.(file)}
@@ -46,11 +69,15 @@ function FileListItemBase({
           accessibilityState={{ checked: selected }}
           className="w-12 h-12 items-center justify-center -ml-2 mr-1"
         >
-          {selected ? (
-            <CheckSquare size={22} color={colors.primary} />
-          ) : (
-            <Square size={22} color={colors.textMuted} />
-          )}
+          <View
+            className="w-6 h-6 rounded-md items-center justify-center border-2"
+            style={{
+              backgroundColor: selected ? '#075985' : 'transparent',
+              borderColor: selected ? '#075985' : colors.textMuted,
+            }}
+          >
+            {selected ? <Check size={14} color="#FFFFFF" /> : null}
+          </View>
         </Pressable>
       ) : null}
 

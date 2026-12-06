@@ -71,6 +71,7 @@ import androidx.navigation.toRoute
 import com.example.data.model.ThemePreference
 import com.example.data.model.TransferStatus
 import com.example.ui.components.FolderBackupScannerDialog
+import com.example.ui.components.PendingSafFolderConfigDialog
 import com.example.ui.components.UploadSourceBottomSheet
 import com.example.ui.navigation.ChannelSetupRoute
 import com.example.ui.navigation.FileInspectorRoute
@@ -137,7 +138,7 @@ private fun TeleVaultApp(viewModel: VaultViewModel) {
     DisposableEffect(lifecycleOwner, viewModel) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
-                viewModel.checkIncrementalBackupOnResume()
+                viewModel.onAppForegroundResumed()
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -178,7 +179,19 @@ private fun TeleVaultApp(viewModel: VaultViewModel) {
         contract = ActivityResultContracts.OpenDocumentTree()
     ) { treeUri ->
         if (treeUri != null) {
-            viewModel.addSafBackupFolder(treeUri)
+            viewModel.preparePendingSafFolder(treeUri)
+        } else {
+            viewModel.setRegrantTargetFolderUri(null)
+        }
+    }
+
+    val scannerDirectFilesPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenMultipleDocuments()
+    ) { uris ->
+        if (uris.isNotEmpty()) {
+            viewModel.preparePendingPickedFiles(uris, "Selected Files")
+        } else {
+            viewModel.setRegrantTargetFolderUri(null)
         }
     }
 
@@ -347,6 +360,8 @@ private fun TeleVaultApp(viewModel: VaultViewModel) {
                             },
                             onOpenFile = { file -> navController.navigate(FileInspectorRoute(file.id)) },
                             onUploadClick = { openUploadPicker("root") },
+                            onConfigureChannel = { navController.navigate(ChannelSetupRoute) },
+                            onDateSourceChange = viewModel::setDateGroupingSource,
                             onSetViewMode = viewModel::setFilesViewMode,
                             onCategoryFilterChange = viewModel::setFilesCategoryFilter,
                             onSearchQueryChange = viewModel::setFilesSearchQuery,
@@ -371,6 +386,7 @@ private fun TeleVaultApp(viewModel: VaultViewModel) {
                             state = state,
                             onUploadClick = { openUploadPicker("root") },
                             onOpenBackupScanner = { backupScannerOpen = true },
+                            onConfigureChannel = { navController.navigate(ChannelSetupRoute) },
                             onRetryFailedBackup = viewModel::retryFailedBackupItems,
                             onClearFailedBackup = viewModel::clearFailedBackupItems,
                             onCancelBackup = viewModel::cancelActiveBackup,
@@ -395,6 +411,7 @@ private fun TeleVaultApp(viewModel: VaultViewModel) {
                             onLoadNextPage = viewModel::loadNextSearchPage,
                             onRetryPage = viewModel::retrySearchPage,
                             onOpenFile = { file -> navController.navigate(FileInspectorRoute(file.id)) },
+                            onConfigureChannel = { navController.navigate(ChannelSetupRoute) },
                             onPrefetchThumbnails = viewModel::prefetchThumbnailsForFiles
                         )
                     }
@@ -403,6 +420,7 @@ private fun TeleVaultApp(viewModel: VaultViewModel) {
                         SettingsScreen(
                             state = state,
                             onSelectTheme = viewModel::setThemePreference,
+                            onSetDateGroupingSource = viewModel::setDateGroupingSource,
                             onOpenChannelSetup = { navController.navigate(ChannelSetupRoute) },
                             onOpenBackupScanner = { backupScannerOpen = true },
                             onUpdateBackgroundPreferences = viewModel::updateBackgroundPreferences,
@@ -432,6 +450,8 @@ private fun TeleVaultApp(viewModel: VaultViewModel) {
                             },
                             onOpenFile = { file -> navController.navigate(FileInspectorRoute(file.id)) },
                             onUploadHere = { openUploadPicker(route.folderId) },
+                            onConfigureChannel = { navController.navigate(ChannelSetupRoute) },
+                            onDateSourceChange = viewModel::setDateGroupingSource,
                             onSetViewMode = viewModel::setFilesViewMode,
                             onCategoryFilterChange = viewModel::setFolderCategoryFilter,
                             onSearchQueryChange = viewModel::setFolderSearchQuery,
@@ -528,6 +548,8 @@ private fun TeleVaultApp(viewModel: VaultViewModel) {
             config = state.backupConfig,
             status = state.backupStatus,
             failedItems = state.failedBackupItems,
+            retryingFailed = state.retryingFailedBackup,
+            blockedSafWarning = state.blockedSafWarning,
             isChannelConnected = state.channelConfig.isConnected,
             channelTitle = state.channelConfig.channelTitle,
             scannedPreviewFolderUri = state.scannedPreviewFolderUri,
@@ -539,8 +561,21 @@ private fun TeleVaultApp(viewModel: VaultViewModel) {
                 viewModel.closeScannedPreview()
                 backupScannerOpen = false
             },
+            onDismissBlockedWarning = viewModel::dismissBlockedSafWarning,
             onRescan = viewModel::scanBackupFolders,
-            onAddFolderClick = { safFolderPickerLauncher.launch(null) },
+            onAddFolderClick = {
+                viewModel.setRegrantTargetFolderUri(null)
+                safFolderPickerLauncher.launch(viewModel.defaultSafPickerInitialUri())
+            },
+            onCreateAppBackupFolder = viewModel::createAppBackupFolder,
+            onPickFilesDirectlyClick = {
+                viewModel.setRegrantTargetFolderUri(null)
+                scannerDirectFilesPickerLauncher.launch(arrayOf("*/*"))
+            },
+            onRegrantFolderClick = { uri ->
+                viewModel.setRegrantTargetFolderUri(uri)
+                safFolderPickerLauncher.launch(viewModel.defaultSafPickerInitialUri())
+            },
             onToggleFolder = viewModel::toggleBackupFolderSelected,
             onRemoveFolder = viewModel::removeBackupFolder,
             onToggleFolderFilter = viewModel::toggleFolderFilterCategory,
@@ -569,6 +604,21 @@ private fun TeleVaultApp(viewModel: VaultViewModel) {
                     viewModel.runSelectedFoldersBackup {
                         backupScannerOpen = false
                     }
+                }
+            }
+        )
+    }
+
+    state.pendingSafFolder?.let { draft ->
+        PendingSafFolderConfigDialog(
+            draft = draft,
+            onUpdateName = viewModel::updatePendingSafFolderName,
+            onToggleCategory = viewModel::togglePendingSafFolderCategory,
+            onSetAllFilters = viewModel::setAllPendingSafFolderFilters,
+            onCancel = viewModel::cancelPendingSafFolder,
+            onConfirm = {
+                viewModel.confirmPendingSafFolderAndBackup {
+                    backupScannerOpen = false
                 }
             }
         )

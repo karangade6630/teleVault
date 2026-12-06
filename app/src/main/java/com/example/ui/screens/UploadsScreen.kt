@@ -51,6 +51,7 @@ import com.example.data.model.MediaCategory
 import com.example.data.model.SortOption
 import com.example.data.model.TransferStatus
 import com.example.data.model.VaultFormatters
+import com.example.ui.components.DisconnectedChannelBanner
 import com.example.ui.components.LazyListPaginationEffect
 import com.example.ui.components.LiveBackupStatusCard
 import com.example.ui.components.PagedListFooter
@@ -66,6 +67,7 @@ fun UploadsScreen(
     state: VaultUiState,
     onUploadClick: () -> Unit,
     onOpenBackupScanner: () -> Unit,
+    onConfigureChannel: () -> Unit = {},
     onRetryFailedBackup: () -> Unit = {},
     onClearFailedBackup: () -> Unit = {},
     onCancelBackup: () -> Unit = {},
@@ -121,7 +123,7 @@ fun UploadsScreen(
                             text = if (state.channelConfig.isConnected) {
                                 "Syncing uploads directly to ${state.channelConfig.channelTitle}"
                             } else {
-                                "Local Vault mode · Connect Telegram in Settings to sync remotely"
+                                "No Telegram channel connected · Uploads wait until a channel connects"
                             },
                             style = MaterialTheme.typography.bodySmall,
                             color = ext.mutedText
@@ -155,6 +157,15 @@ fun UploadsScreen(
                             Text("Queue", maxLines = 1, softWrap = false)
                         }
                     }
+                }
+            }
+
+            if (!state.channelConfig.isConnected) {
+                item {
+                    DisconnectedChannelBanner(
+                        channel = state.channelConfig,
+                        onConnectChannel = onConfigureChannel
+                    )
                 }
             }
 
@@ -373,32 +384,57 @@ fun UploadsScreen(
                                     color = MaterialTheme.colorScheme.onErrorContainer
                                 )
                             }
+                            val hasPermissionRevoked = state.failedBackupItems.any {
+                                it.errorCode == "PERMISSION_REVOKED"
+                            }
                             Spacer(Modifier.height(10.dp))
-                            Row(
+                            FlowRow(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.End,
-                                verticalAlignment = Alignment.CenterVertically
+                                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
+                                if (hasPermissionRevoked) {
+                                    OutlinedButton(
+                                        onClick = onOpenBackupScanner,
+                                        modifier = Modifier
+                                            .heightIn(min = 48.dp)
+                                            .testTag("uploads_regrant_scanner_button")
+                                    ) {
+                                        Text("Re-grant in Scanner", maxLines = 1, softWrap = false)
+                                    }
+                                }
                                 TextButton(
                                     onClick = onClearFailedBackup,
-                                    enabled = !state.backupStatus.running,
+                                    enabled = !state.retryingFailedBackup,
                                     modifier = Modifier
                                         .minimumInteractiveComponentSize()
                                         .testTag("uploads_clear_failed_button")
                                 ) {
                                     Text("Clear")
                                 }
-                                Spacer(Modifier.width(8.dp))
                                 Button(
                                     onClick = onRetryFailedBackup,
-                                    enabled = !state.backupStatus.running,
+                                    enabled = !state.retryingFailedBackup && state.failedBackupItems.isNotEmpty(),
                                     modifier = Modifier
                                         .heightIn(min = 48.dp)
                                         .testTag("uploads_retry_failed_button")
                                 ) {
-                                    Icon(Icons.Outlined.Refresh, contentDescription = null)
-                                    Spacer(Modifier.width(6.dp))
-                                    Text("Retry Failed (${state.failedBackupItems.size})", maxLines = 1, softWrap = false)
+                                    if (state.retryingFailedBackup) {
+                                        CircularProgressIndicator(
+                                            modifier = Modifier.size(18.dp),
+                                            strokeWidth = 2.dp
+                                        )
+                                        Spacer(Modifier.width(6.dp))
+                                        Text("Retrying...", maxLines = 1, softWrap = false)
+                                    } else {
+                                        Icon(Icons.Outlined.Refresh, contentDescription = null)
+                                        Spacer(Modifier.width(6.dp))
+                                        Text(
+                                            "Retry Failed (${state.failedBackupItems.size})",
+                                            maxLines = 1,
+                                            softWrap = false
+                                        )
+                                    }
                                 }
                             }
                         }

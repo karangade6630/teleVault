@@ -11,7 +11,8 @@ data class VaultFileCursor(
     val fileName: String,
     val category: String,
     val fileSize: Long,
-    val uploadedAt: Long
+    val uploadedAt: Long,
+    val effectiveCapturedAt: Long = 0L
 )
 
 data class TransferCursor(
@@ -32,6 +33,7 @@ data class ScannedFileCursor(
 
 object VaultQueryBuilder {
     const val DEFAULT_PAGE_SIZE = 30
+    private const val PHOTO_DATE_EXPR = "COALESCE(NULLIF(capturedAt, 0), NULLIF(sourceModifiedAt, 0), 0)"
 
     internal fun matchingCategoriesForQuery(cleanQuery: String): List<MediaCategory> {
         if (cleanQuery.length < 2) return emptyList()
@@ -66,16 +68,25 @@ object VaultQueryBuilder {
     }
 
     fun buildPagedFilesQuery(
+        activeChannelId: String? = null,
         folderIds: List<String>?,
         category: MediaCategory,
         searchQuery: String,
         matchingFolderIds: List<String>,
         sortOption: SortOption,
+        dateSource: com.example.data.model.DateGroupingSource = com.example.data.model.DateGroupingSource.PHOTO_DATE,
         cursor: VaultFileCursor?,
         limit: Int = DEFAULT_PAGE_SIZE
     ): SupportSQLiteQuery {
         val where = mutableListOf("deletedAt IS NULL")
         val args = mutableListOf<Any>()
+
+        if (activeChannelId.isNullOrBlank()) {
+            where += "1 = 0"
+        } else {
+            where += "telegramChannelId = ?"
+            args += activeChannelId
+        }
 
         if (folderIds != null) {
             if (folderIds.isEmpty()) {
@@ -112,7 +123,11 @@ object VaultQueryBuilder {
             where += "(${clauses.joinToString(" OR ")})"
         }
 
+        val usePhotoDate = dateSource == com.example.data.model.DateGroupingSource.PHOTO_DATE
+        val dateExpr = if (usePhotoDate) PHOTO_DATE_EXPR else "uploadedAt"
+
         if (cursor != null) {
+            val cursorDate = if (usePhotoDate) cursor.effectiveCapturedAt else cursor.uploadedAt
             when (sortOption) {
                 SortOption.NAME_ASC -> {
                     where += "(LOWER(fileName) > LOWER(?) OR (LOWER(fileName) = LOWER(?) AND id > ?))"
@@ -127,15 +142,19 @@ object VaultQueryBuilder {
                     args += cursor.id
                 }
                 SortOption.NEWEST -> {
-                    where += "(uploadedAt < ? OR (uploadedAt = ? AND id < ?))"
-                    args += cursor.uploadedAt
-                    args += cursor.uploadedAt
+                    where += "($dateExpr < ? OR ($dateExpr = ? AND id < ?))"
+                    args += cursorDate
+                    args += cursorDate
                     args += cursor.id
                 }
                 SortOption.OLDEST -> {
-                    where += "(uploadedAt > ? OR (uploadedAt = ? AND id > ?))"
-                    args += cursor.uploadedAt
-                    args += cursor.uploadedAt
+                    val cursorUnknownRank = if (cursorDate > 0L) 0 else 1
+                    val rankExpr = "CASE WHEN $dateExpr > 0 THEN 0 ELSE 1 END"
+                    where += "($rankExpr > ? OR ($rankExpr = ? AND ($dateExpr > ? OR ($dateExpr = ? AND id > ?))))"
+                    args += cursorUnknownRank
+                    args += cursorUnknownRank
+                    args += cursorDate
+                    args += cursorDate
                     args += cursor.id
                 }
                 SortOption.LARGEST -> {
@@ -165,8 +184,8 @@ object VaultQueryBuilder {
         val orderBy = when (sortOption) {
             SortOption.NAME_ASC -> "LOWER(fileName) ASC, id ASC"
             SortOption.NAME_DESC -> "LOWER(fileName) DESC, id DESC"
-            SortOption.NEWEST -> "uploadedAt DESC, id DESC"
-            SortOption.OLDEST -> "uploadedAt ASC, id ASC"
+            SortOption.NEWEST -> "$dateExpr DESC, id DESC"
+            SortOption.OLDEST -> "CASE WHEN $dateExpr > 0 THEN 0 ELSE 1 END ASC, $dateExpr ASC, id ASC"
             SortOption.LARGEST -> "fileSize DESC, id DESC"
             SortOption.SMALLEST -> "fileSize ASC, id ASC"
             SortOption.FILE_TYPE -> "category ASC, LOWER(fileName) ASC, id ASC"

@@ -1,5 +1,6 @@
 import '../../global.css';
-import React, { useEffect } from 'react';
+import React, { useEffect, useRef } from 'react';
+import { AppState } from 'react-native';
 import { Stack, useRouter } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -22,6 +23,10 @@ export default function RootLayout() {
   const hydrateTheme = useThemeStore((s) => s.hydrateTheme);
   const hydrateViewMode = useViewStore((s) => s.hydrateViewMode);
   const bootstrap = useAuthStore((s) => s.bootstrap);
+  const authStatus = useAuthStore((s) => s.status);
+  const channel = useAuthStore((s) => s.channel);
+  const prevChannelIdRef = useRef<string | null>(null);
+  const prevAppStateRef = useRef<string>(AppState.currentState);
 
   useEffect(() => {
     void hydrateTheme();
@@ -42,6 +47,34 @@ export default function RootLayout() {
     });
     return removeListener;
   }, [bootstrap, hydrateTheme, hydrateViewMode, router]);
+
+  useEffect(() => {
+    if (authStatus !== 'authenticated') {
+      prevChannelIdRef.current = null;
+      return;
+    }
+    const nextId = channel?.channelId ?? null;
+    if (nextId && nextId !== prevChannelIdRef.current) {
+      prevChannelIdRef.current = nextId;
+      void useDriveStore.getState().onChannelConnected(channel!);
+    } else if (!nextId && prevChannelIdRef.current) {
+      prevChannelIdRef.current = null;
+    }
+  }, [authStatus, channel]);
+
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (nextState) => {
+      const wasBackground =
+        prevAppStateRef.current === 'background' || prevAppStateRef.current === 'inactive';
+      prevAppStateRef.current = nextState;
+      if (wasBackground && nextState === 'active') {
+        if (useAuthStore.getState().status === 'authenticated') {
+          void useDriveStore.getState().onAppForegroundResumed();
+        }
+      }
+    });
+    return () => sub.remove();
+  }, []);
 
   return (
     <SafeAreaProvider>

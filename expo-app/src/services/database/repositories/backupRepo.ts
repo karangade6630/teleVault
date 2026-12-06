@@ -1,5 +1,9 @@
 import { getDatabase } from '../database';
-import type { BackupFolderSource, FailedBackupItem } from '../../../types/domain';
+import type {
+  BackupErrorCode,
+  BackupFolderSource,
+  FailedBackupItem,
+} from '../../../types/domain';
 
 interface FailedBackupRow {
   dedup_key: string;
@@ -12,6 +16,7 @@ interface FailedBackupRow {
   file_size: number;
   media_type_hint: string;
   error_reason: string;
+  error_code: string | null;
   retryable: number;
   failed_at: string;
 }
@@ -98,8 +103,8 @@ export async function recordFailedBackupItem(item: FailedBackupItem): Promise<vo
   await db.runAsync(
     `INSERT INTO failed_backup_items (
       dedup_key, folder_id, folder_name, folder_kind, source_uri,
-      file_name, mime_type, file_size, media_type_hint, error_reason, retryable, failed_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      file_name, mime_type, file_size, media_type_hint, error_reason, error_code, retryable, failed_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT(dedup_key) DO UPDATE SET
       folder_id = excluded.folder_id,
       folder_name = excluded.folder_name,
@@ -110,6 +115,7 @@ export async function recordFailedBackupItem(item: FailedBackupItem): Promise<vo
       file_size = excluded.file_size,
       media_type_hint = excluded.media_type_hint,
       error_reason = excluded.error_reason,
+      error_code = excluded.error_code,
       retryable = excluded.retryable,
       failed_at = excluded.failed_at`,
     [
@@ -123,6 +129,7 @@ export async function recordFailedBackupItem(item: FailedBackupItem): Promise<vo
       Number(item.fileSize || 0),
       item.mediaTypeHint,
       item.errorReason,
+      item.errorCode ?? null,
       item.retryable ? 1 : 0,
       item.failedAt,
     ]
@@ -146,9 +153,43 @@ export async function listFailedBackupItems(): Promise<FailedBackupItem[]> {
     mediaTypeHint:
       (row.media_type_hint as FailedBackupItem['mediaTypeHint']) || 'document',
     errorReason: row.error_reason,
+    errorCode: (row.error_code as BackupErrorCode | null) ?? null,
     retryable: Boolean(row.retryable),
     failedAt: row.failed_at,
   }));
+}
+
+export async function promotePermissionRevokedItems(folderId?: string): Promise<void> {
+  const db = await getDatabase();
+  if (folderId) {
+    await db.runAsync(
+      `UPDATE failed_backup_items
+       SET retryable = 1,
+           error_code = 'UNKNOWN',
+           error_reason = 'Folder permission restored — ready to retry.'
+       WHERE folder_id = ? AND (error_code = 'PERMISSION_REVOKED' OR lower(error_reason) LIKE '%permission%')`,
+      [folderId]
+    );
+  } else {
+    await db.runAsync(
+      `UPDATE failed_backup_items
+       SET retryable = 1,
+           error_code = 'UNKNOWN',
+           error_reason = 'Folder permission restored — ready to retry.'
+       WHERE error_code = 'PERMISSION_REVOKED' OR lower(error_reason) LIKE '%permission%'`
+    );
+  }
+}
+
+export async function promoteWaitingChannelItems(): Promise<void> {
+  const db = await getDatabase();
+  await db.runAsync(
+    `UPDATE failed_backup_items
+     SET retryable = 1,
+         error_code = 'UNKNOWN',
+         error_reason = 'Telegram channel connected — ready to retry.'
+     WHERE error_code = 'WAITING_FOR_CHANNEL'`
+  );
 }
 
 export async function removeFailedBackupItem(dedupKey: string): Promise<void> {

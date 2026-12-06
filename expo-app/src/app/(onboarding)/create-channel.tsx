@@ -47,14 +47,16 @@ export default function CreateChannelScreen() {
       className="flex-1 bg-slate-50 dark:bg-[#131314]"
     >
       <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        keyboardVerticalOffset={Platform.OS === 'ios' ? 24 : 0}
         className="flex-1"
       >
         <ScrollView
           className="flex-1 px-6 pt-8"
-          contentContainerStyle={{ paddingBottom: 40 }}
+          contentContainerStyle={{ paddingBottom: 48 }}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="on-drag"
+          automaticallyAdjustKeyboardInsets
         >
         <View className="w-14 h-14 rounded-2xl bg-sky-50 dark:bg-sky-950 border border-sky-200 dark:border-sky-800 items-center justify-center mb-5">
           <Lock size={26} color={colors.primary} />

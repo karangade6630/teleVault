@@ -4,6 +4,7 @@ import { MIGRATION_002_STATEMENTS } from './migrations/002_gcs_features';
 import { MIGRATION_003_STATEMENTS } from './migrations/003_queue_and_backup';
 import { MIGRATION_004_STATEMENTS } from './migrations/004_backup_failures';
 import { MIGRATION_005_STATEMENTS } from './migrations/005_updated_tracking';
+import { MIGRATION_006_STATEMENTS } from './migrations/006_sync_and_capture_date';
 
 let dbInstance: SQLite.SQLiteDatabase | null = null;
 let dbInitPromise: Promise<SQLite.SQLiteDatabase> | null = null;
@@ -62,6 +63,7 @@ async function runMigrations(db: SQLite.SQLiteDatabase): Promise<void> {
   await applyAlterStatements(db, '003_queue_and_backup', MIGRATION_003_STATEMENTS);
   await applyAlterStatements(db, '004_backup_failures', MIGRATION_004_STATEMENTS);
   await applyAlterStatements(db, '005_updated_tracking', MIGRATION_005_STATEMENTS);
+  await applyAlterStatements(db, '006_sync_and_capture_date', MIGRATION_006_STATEMENTS);
 }
 
 export async function ensureRootFolder(

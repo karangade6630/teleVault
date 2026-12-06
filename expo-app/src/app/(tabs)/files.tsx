@@ -32,6 +32,8 @@ import { PendingSection } from '../../components/uploads/PendingSection';
 import { useViewStore } from '../../stores/viewStore';
 import type { VaultFile } from '../../types/domain';
 import { EmptyState } from '../../components/common/EmptyState';
+import { DisconnectedChannelBanner } from '../../components/common/DisconnectedChannelBanner';
+import { DateSourceToggle } from '../../components/files/DateSourceToggle';
 import { FolderPickerModal } from '../../components/common/FolderPickerModal';
 import { ConfirmationModal } from '../../components/common/ConfirmationModal';
 import { UploadSourceSheet } from '../../components/common/UploadSourceSheet';
@@ -162,7 +164,8 @@ export default function FilesScreen() {
   return (
     <SafeAreaView edges={['top', 'left', 'right']} className="flex-1 bg-slate-50 dark:bg-[#131314]">
       <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        keyboardVerticalOffset={Platform.OS === 'ios' ? 64 : 24}
         className="flex-1"
       >
       {isAllView ? (
@@ -187,10 +190,12 @@ export default function FilesScreen() {
           header={
             <View>
               <View className="px-4 pt-4">
+                <DisconnectedChannelBanner />
         <View className="flex-row items-center justify-between mb-1 px-1">
           <Text className="text-[22px] font-medium text-slate-900 dark:text-slate-50">Files</Text>
-          <View className="flex-row items-center">
-          {isAllView ? <ViewModeToggle /> : null}
+          <View className="flex-row items-center gap-2">
+            <DateSourceToggle compact />
+            {isAllView ? <ViewModeToggle /> : null}
           {isAllView && filteredActiveFiles.length > 0 ? (
             <Pressable
               onPress={() => {
@@ -429,7 +434,9 @@ export default function FilesScreen() {
           contentContainerStyle={{ paddingBottom: 104 }}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="on-drag"
+          automaticallyAdjustKeyboardInsets
         >
+        <DisconnectedChannelBanner />
         <View className="flex-row items-center justify-between mb-1 px-1">
           <Text className="text-[22px] font-medium text-slate-900 dark:text-slate-50">Files</Text>
           <View className="flex-row items-center">

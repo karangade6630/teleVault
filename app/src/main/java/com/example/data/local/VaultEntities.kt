@@ -15,7 +15,8 @@ data class VaultFolderEntity(
     val telegramMessageId: Long? = null,
     val createdAt: Long,
     val updatedAt: Long,
-    val deletedAt: Long? = null
+    val deletedAt: Long? = null,
+    val telegramChannelId: String = ""
 )
 
 @Entity(
@@ -24,7 +25,10 @@ data class VaultFolderEntity(
         Index(value = ["deletedAt", "uploadedAt", "id"], name = "idx_files_deleted_uploaded"),
         Index(value = ["deletedAt", "folderId", "uploadedAt", "id"], name = "idx_files_deleted_folder_uploaded"),
         Index(value = ["deletedAt", "category", "uploadedAt", "id"], name = "idx_files_deleted_category_uploaded"),
-        Index(value = ["deletedAt", "fileSize", "id"], name = "idx_files_deleted_size")
+        Index(value = ["deletedAt", "fileSize", "id"], name = "idx_files_deleted_size"),
+        Index(value = ["deletedAt", "telegramChannelId", "uploadedAt", "id"], name = "idx_files_deleted_channel_uploaded"),
+        Index(value = ["deletedAt", "telegramChannelId", "capturedAt", "id"], name = "idx_files_deleted_channel_captured"),
+        Index(value = ["telegramChannelId", "telegramMessageId"], name = "idx_files_channel_msgid")
     ]
 )
 data class VaultFileEntity(
@@ -46,7 +50,24 @@ data class VaultFileEntity(
     val cacheControl: String = "",
     val customMetadataJson: String = "{}",
     val syncState: String = "SYNCED",
-    val sourceModifiedAt: Long = 0L
+    val sourceModifiedAt: Long = 0L,
+    val capturedAt: Long = 0L
+)
+
+@Entity(
+    tableName = "tombstones",
+    indices = [
+        Index(value = ["channelId", "targetType", "targetId"], name = "idx_tombstones_channel_target"),
+        Index(value = ["channelId", "telegramMessageId"], name = "idx_tombstones_channel_msgid")
+    ]
+)
+data class ChannelTombstoneEntity(
+    @PrimaryKey val tombstoneKey: String,
+    val channelId: String,
+    val targetType: String,
+    val targetId: String,
+    val telegramMessageId: Long? = null,
+    val deletedAt: Long
 )
 
 @Entity(tableName = "transfers")

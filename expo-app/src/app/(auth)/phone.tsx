@@ -53,14 +53,16 @@ export default function PhoneScreen() {
     >
       <AppHeader title="Sign in to Telegram" onBack={() => router.back()} />
       <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        keyboardVerticalOffset={Platform.OS === 'ios' ? 64 : 24}
         className="flex-1"
       >
         <ScrollView
           className="flex-1 px-6 pt-6"
-          contentContainerStyle={{ paddingBottom: 32 }}
+          contentContainerStyle={{ paddingBottom: 48 }}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="on-drag"
+          automaticallyAdjustKeyboardInsets
         >
         <Text className="text-xl font-bold text-slate-900 dark:text-slate-50">
           Your Phone Number

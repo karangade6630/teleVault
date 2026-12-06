@@ -81,3 +81,24 @@ export async function clearLocalCacheOnly(): Promise<void> {
   await FileSystem.deleteAsync(CACHE_DIR, { idempotent: true });
   await ensureCacheDir();
 }
+
+export async function removeCachedFilesByFileIds(fileIds: string[]): Promise<void> {
+  if (!fileIds || fileIds.length === 0) return;
+  try {
+    await ensureCacheDir();
+    const entries = await FileSystem.readDirectoryAsync(CACHE_DIR);
+    for (const fileId of fileIds) {
+      if (!fileId) continue;
+      const prefix = `${fileId}_`;
+      for (const name of entries) {
+        if (name.startsWith(prefix)) {
+          await FileSystem.deleteAsync(`${CACHE_DIR}${name}`, { idempotent: true }).catch(
+            () => undefined
+          );
+        }
+      }
+    }
+  } catch {
+    // Ignore non-fatal cache cleanup failure
+  }
+}

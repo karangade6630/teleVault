@@ -1,14 +1,23 @@
 import { create } from 'zustand';
-import { getSetting, setSetting } from '../services/database/repositories/settingsRepo';
+import {
+  getDateGroupingSource,
+  getSetting,
+  saveDateGroupingSource,
+  setSetting,
+} from '../services/database/repositories/settingsRepo';
+import type { DateGroupingSource } from '../types/domain';
 
 export type FilesViewMode = 'list' | 'grid';
 
 interface ViewState {
   viewMode: FilesViewMode;
+  dateGroupingSource: DateGroupingSource;
   hydrated: boolean;
   hydrateViewMode: () => Promise<void>;
   setViewMode: (mode: FilesViewMode) => void;
   toggleViewMode: () => void;
+  setDateGroupingSource: (source: DateGroupingSource) => void;
+  toggleDateGroupingSource: () => void;
   /** Ordered ids the gallery slider can swipe through (the media of the list the user opened it from). */
   viewerIds: string[];
   viewerStartId: string | null;
@@ -17,6 +26,7 @@ interface ViewState {
 
 export const useViewStore = create<ViewState>((set, get) => ({
   viewMode: 'list',
+  dateGroupingSource: 'photo_date',
   hydrated: false,
   viewerIds: [],
   viewerStartId: null,
@@ -24,8 +34,15 @@ export const useViewStore = create<ViewState>((set, get) => ({
   hydrateViewMode: async () => {
     if (get().hydrated) return;
     try {
-      const raw = await getSetting('files_view_mode');
-      set({ viewMode: raw === 'grid' ? 'grid' : 'list', hydrated: true });
+      const [rawMode, dateGroupingSource] = await Promise.all([
+        getSetting('files_view_mode'),
+        getDateGroupingSource(),
+      ]);
+      set({
+        viewMode: rawMode === 'grid' ? 'grid' : 'list',
+        dateGroupingSource,
+        hydrated: true,
+      });
     } catch {
       set({ hydrated: true });
     }
@@ -37,6 +54,16 @@ export const useViewStore = create<ViewState>((set, get) => ({
   },
 
   toggleViewMode: () => get().setViewMode(get().viewMode === 'list' ? 'grid' : 'list'),
+
+  setDateGroupingSource: (source) => {
+    set({ dateGroupingSource: source });
+    void saveDateGroupingSource(source).catch(() => undefined);
+  },
+
+  toggleDateGroupingSource: () =>
+    get().setDateGroupingSource(
+      get().dateGroupingSource === 'photo_date' ? 'upload_date' : 'photo_date'
+    ),
 
   openViewer: (ids, startId) => set({ viewerIds: ids, viewerStartId: startId }),
 }));

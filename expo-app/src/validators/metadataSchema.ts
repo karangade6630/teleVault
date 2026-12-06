@@ -19,6 +19,8 @@ export const FileMetadataSchema = z.object({
   checksum: z.string().min(8),
   uploadedAt: z.string().datetime(),
   updatedAt: z.string().datetime().optional(),
+  capturedAt: z.string().datetime().optional(),
+  sourceModifiedAt: z.string().datetime().optional(),
   cacheControl: z.string().max(120).optional(),
   customMetadata: CustomMetadataMapSchema.optional(),
   temporaryHold: z.boolean().optional(),

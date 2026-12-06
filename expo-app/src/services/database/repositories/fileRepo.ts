@@ -15,6 +15,7 @@ interface FileRow {
   thumbnail_path: string | null;
   uploaded_at: string;
   updated_at: string;
+  captured_at: string | null;
   deleted_at: string | null;
   sync_status: string;
   cache_control: string | null;
@@ -28,6 +29,8 @@ interface DecryptedFilePayload {
   temporaryHold?: boolean;
   sourceType?: 'app' | 'telegram_direct';
   mediaKind?: 'photo' | 'document';
+  capturedAt?: string | null;
+  sourceModifiedAt?: string | null;
 }
 
 function mapFileRow(row: FileRow, decryptedObj: DecryptedFilePayload | null): VaultFile {
@@ -54,6 +57,7 @@ function mapFileRow(row: FileRow, decryptedObj: DecryptedFilePayload | null): Va
     thumbnail_path: row.thumbnail_path,
     uploaded_at: row.uploaded_at,
     updated_at: row.updated_at,
+    captured_at: row.captured_at ?? decryptedObj?.capturedAt ?? null,
     deleted_at: row.deleted_at,
     sync_status: row.sync_status,
     cacheControl: row.cache_control || decryptedObj?.cacheControl || '',
@@ -66,11 +70,7 @@ function mapFileRow(row: FileRow, decryptedObj: DecryptedFilePayload | null): Va
   };
 }
 
-export async function listActiveFiles(): Promise<VaultFile[]> {
-  const db = await getDatabase();
-  const rows = await db.getAllAsync<FileRow>(
-    'SELECT * FROM files WHERE deleted_at IS NULL ORDER BY uploaded_at DESC, telegram_message_id DESC'
-  );
+async function mapRows(rows: FileRow[]): Promise<VaultFile[]> {
   const results: VaultFile[] = [];
   for (const row of rows) {
     const decrypted = await decryptLocalPayload(row.encrypted_payload);
@@ -85,6 +85,22 @@ export async function listActiveFiles(): Promise<VaultFile[]> {
     results.push(mapFileRow(row, parsed));
   }
   return results;
+}
+
+export async function listActiveFiles(channelId?: string | null): Promise<VaultFile[]> {
+  if (channelId === null || channelId === '') {
+    return [];
+  }
+  const db = await getDatabase();
+  const rows = channelId
+    ? await db.getAllAsync<FileRow>(
+        'SELECT * FROM files WHERE deleted_at IS NULL AND telegram_channel_id = ? ORDER BY uploaded_at DESC, telegram_message_id DESC',
+        [channelId]
+      )
+    : await db.getAllAsync<FileRow>(
+        'SELECT * FROM files WHERE deleted_at IS NULL ORDER BY uploaded_at DESC, telegram_message_id DESC'
+      );
+  return mapRows(rows);
 }
 
 export async function getFileById(fileId: string): Promise<VaultFile | null> {
@@ -103,25 +119,20 @@ export async function getFileById(fileId: string): Promise<VaultFile | null> {
   return mapFileRow(row, parsed);
 }
 
-export async function listDeletedFiles(): Promise<VaultFile[]> {
-  const db = await getDatabase();
-  const rows = await db.getAllAsync<FileRow>(
-    'SELECT * FROM files WHERE deleted_at IS NOT NULL ORDER BY deleted_at DESC'
-  );
-  const results: VaultFile[] = [];
-  for (const row of rows) {
-    const decrypted = await decryptLocalPayload(row.encrypted_payload);
-    let parsed: DecryptedFilePayload | null = null;
-    if (decrypted) {
-      try {
-        parsed = JSON.parse(decrypted) as DecryptedFilePayload;
-      } catch {
-        parsed = null;
-      }
-    }
-    results.push(mapFileRow(row, parsed));
+export async function listDeletedFiles(channelId?: string | null): Promise<VaultFile[]> {
+  if (channelId === null || channelId === '') {
+    return [];
   }
-  return results;
+  const db = await getDatabase();
+  const rows = channelId
+    ? await db.getAllAsync<FileRow>(
+        'SELECT * FROM files WHERE deleted_at IS NOT NULL AND telegram_channel_id = ? ORDER BY deleted_at DESC',
+        [channelId]
+      )
+    : await db.getAllAsync<FileRow>(
+        'SELECT * FROM files WHERE deleted_at IS NOT NULL ORDER BY deleted_at DESC'
+      );
+  return mapRows(rows);
 }
 
 export async function upsertFile(file: FileUpsertInput): Promise<void> {
@@ -131,9 +142,9 @@ export async function upsertFile(file: FileUpsertInput): Promise<void> {
     `INSERT INTO files (
       id, folder_id, file_name, encrypted_payload, mime_type, file_size,
       telegram_message_id, telegram_channel_id, checksum, thumbnail_path,
-      uploaded_at, updated_at, deleted_at, sync_status,
+      uploaded_at, updated_at, captured_at, deleted_at, sync_status,
       cache_control, custom_metadata_json, temporary_hold
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT(id) DO UPDATE SET
       folder_id = excluded.folder_id,
       file_name = excluded.file_name,
@@ -141,8 +152,10 @@ export async function upsertFile(file: FileUpsertInput): Promise<void> {
       mime_type = excluded.mime_type,
       file_size = excluded.file_size,
       telegram_message_id = excluded.telegram_message_id,
+      telegram_channel_id = excluded.telegram_channel_id,
       thumbnail_path = COALESCE(excluded.thumbnail_path, files.thumbnail_path),
       updated_at = excluded.updated_at,
+      captured_at = COALESCE(excluded.captured_at, files.captured_at),
       deleted_at = excluded.deleted_at,
       sync_status = excluded.sync_status,
       cache_control = excluded.cache_control,
@@ -161,6 +174,7 @@ export async function upsertFile(file: FileUpsertInput): Promise<void> {
       file.thumbnailPath ?? null,
       file.uploadedAt,
       file.updatedAt,
+      file.capturedAt ?? null,
       file.deletedAt ?? null,
       file.syncStatus ?? 'synced',
       file.cacheControl ?? null,
@@ -265,27 +279,122 @@ export async function purgeFileRecord(fileId: string): Promise<void> {
   await db.runAsync('DELETE FROM files WHERE id = ?', [fileId]);
 }
 
-export async function removeFilesByTelegramMessageIds(messageIds: number[]): Promise<number> {
-  const valid = (messageIds || []).filter((id) => Number.isFinite(id) && id > 0);
-  if (valid.length === 0) return 0;
+export async function recordTombstone(params: {
+  targetId: string;
+  targetType: 'file' | 'folder';
+  telegramMessageId?: number | null;
+  channelId?: string | null;
+  deletedAt?: string;
+}): Promise<void> {
   const db = await getDatabase();
-  let removed = 0;
-  for (const msgId of valid) {
-    const res = await db.runAsync('DELETE FROM files WHERE telegram_message_id = ?', [msgId]);
-    removed += Number(res?.changes || 0);
-  }
-  return removed;
+  await db.runAsync(
+    `INSERT INTO tombstones (target_id, target_type, telegram_message_id, channel_id, deleted_at)
+     VALUES (?, ?, ?, ?, ?)
+     ON CONFLICT(target_id) DO UPDATE SET
+       telegram_message_id = COALESCE(excluded.telegram_message_id, tombstones.telegram_message_id),
+       channel_id = COALESCE(excluded.channel_id, tombstones.channel_id),
+       deleted_at = excluded.deleted_at`,
+    [
+      params.targetId,
+      params.targetType,
+      params.telegramMessageId ?? null,
+      params.channelId ?? null,
+      params.deletedAt ?? new Date().toISOString(),
+    ]
+  );
 }
 
-export async function pruneFilesToLimit(limit: number): Promise<{
+export async function removeTombstone(targetId: string): Promise<void> {
+  const db = await getDatabase();
+  await db.runAsync('DELETE FROM tombstones WHERE target_id = ?', [targetId]);
+}
+
+export async function listTombstonedIds(
+  targetType?: 'file' | 'folder'
+): Promise<Set<string>> {
+  const db = await getDatabase();
+  const rows = targetType
+    ? await db.getAllAsync<{ target_id: string }>(
+        'SELECT target_id FROM tombstones WHERE target_type = ?',
+        [targetType]
+      )
+    : await db.getAllAsync<{ target_id: string }>('SELECT target_id FROM tombstones');
+  return new Set(rows.map((r) => r.target_id));
+}
+
+export async function removeFilesByTelegramMessageIds(
+  messageIds: number[],
+  channelId?: string
+): Promise<string[]> {
+  const valid = Array.from(
+    new Set((messageIds || []).filter((id) => Number.isFinite(id) && id > 0))
+  );
+  if (valid.length === 0) return [];
+  const db = await getDatabase();
+  const removedFileIds: string[] = [];
+  for (const msgId of valid) {
+    const matches = channelId
+      ? await db.getAllAsync<{ id: string }>(
+          'SELECT id FROM files WHERE telegram_message_id = ? AND telegram_channel_id = ?',
+          [msgId, channelId]
+        )
+      : await db.getAllAsync<{ id: string }>(
+          'SELECT id FROM files WHERE telegram_message_id = ?',
+          [msgId]
+        );
+    for (const m of matches) {
+      removedFileIds.push(m.id);
+      await recordTombstone({
+        targetId: m.id,
+        targetType: 'file',
+        telegramMessageId: msgId,
+        channelId: channelId ?? null,
+      });
+    }
+    if (channelId) {
+      await db.runAsync(
+        'DELETE FROM files WHERE telegram_message_id = ? AND telegram_channel_id = ?',
+        [msgId, channelId]
+      );
+    } else {
+      await db.runAsync('DELETE FROM files WHERE telegram_message_id = ?', [msgId]);
+    }
+  }
+  return removedFileIds;
+}
+
+export async function purgeChannelFileRecords(channelId: string): Promise<string[]> {
+  if (!channelId) return [];
+  const db = await getDatabase();
+  const rows = await db.getAllAsync<{ id: string }>(
+    'SELECT id FROM files WHERE telegram_channel_id = ?',
+    [channelId]
+  );
+  await db.runAsync('DELETE FROM files WHERE telegram_channel_id = ?', [channelId]);
+  await db.runAsync('DELETE FROM tombstones WHERE channel_id = ?', [channelId]);
+  return rows.map((r) => r.id);
+}
+
+export async function pruneFilesToLimit(
+  limit: number,
+  channelId?: string | null
+): Promise<{
   prunedCount: number;
   oldestKeptMessageId: number | null;
 }> {
+  if (channelId === null || channelId === '') {
+    return { prunedCount: 0, oldestKeptMessageId: null };
+  }
   const db = await getDatabase();
   const safeLimit = Math.max(5, Math.min(5000, Math.floor(Number(limit) || 50)));
-  const active = await db.getAllAsync<{ id: string; telegram_message_id: number }>(
-    'SELECT id, telegram_message_id FROM files WHERE deleted_at IS NULL ORDER BY uploaded_at DESC, telegram_message_id DESC'
-  );
+  const active = channelId
+    ? await db.getAllAsync<{ id: string; telegram_message_id: number }>(
+        'SELECT id, telegram_message_id FROM files WHERE deleted_at IS NULL AND telegram_channel_id = ? ORDER BY uploaded_at DESC, telegram_message_id DESC',
+        [channelId]
+      )
+    : await db.getAllAsync<{ id: string; telegram_message_id: number }>(
+        'SELECT id, telegram_message_id FROM files WHERE deleted_at IS NULL ORDER BY uploaded_at DESC, telegram_message_id DESC'
+      );
   if (active.length <= safeLimit) {
     const last = active[active.length - 1];
     return {

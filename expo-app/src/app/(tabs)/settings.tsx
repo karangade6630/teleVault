@@ -24,6 +24,8 @@ import {
 } from '../../components/common/icons';
 import { useAuthStore } from '../../stores/authStore';
 import { useDriveStore } from '../../stores/driveStore';
+import { useViewStore } from '../../stores/viewStore';
+import { DisconnectedChannelBanner } from '../../components/common/DisconnectedChannelBanner';
 import { ConfirmationModal } from '../../components/common/ConfirmationModal';
 import { FolderPickerModal } from '../../components/common/FolderPickerModal';
 import { FolderScannerModal } from '../../components/common/FolderScannerModal';
@@ -59,6 +61,9 @@ export default function SettingsScreen() {
     clearCache,
   } = useDriveStore();
 
+  const dateGroupingSource = useViewStore((s) => s.dateGroupingSource);
+  const setDateGroupingSource = useViewStore((s) => s.setDateGroupingSource);
+
   const [confirmLogout, setConfirmLogout] = useState(false);
   const [limitInput, setLimitInput] = useState(String(localMetadataLimit));
   const [scannerOpen, setScannerOpen] = useState(false);
@@ -86,7 +91,8 @@ export default function SettingsScreen() {
   return (
     <SafeAreaView edges={['top', 'left', 'right']} className="flex-1 bg-slate-50 dark:bg-[#131314]">
       <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        keyboardVerticalOffset={Platform.OS === 'ios' ? 64 : 24}
         className="flex-1"
       >
       <ScrollView
@@ -94,7 +100,9 @@ export default function SettingsScreen() {
         contentContainerStyle={{ paddingBottom: 48 }}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
+        automaticallyAdjustKeyboardInsets
       >
+        <DisconnectedChannelBanner />
         <Text className="text-2xl font-bold text-slate-900 dark:text-slate-50 mb-4">
           Settings
         </Text>
@@ -114,6 +122,44 @@ export default function SettingsScreen() {
           <Text className="text-xs text-slate-500 dark:text-slate-400 mt-1">
             Channel: {channel?.title || 'Not configured'} · Session stored in SecureStore
           </Text>
+        </View>
+
+        <View className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 mb-4">
+          <Text className="text-sm font-semibold text-slate-900 dark:text-slate-50 mb-3">
+            Month-Year Date Grouping Source
+          </Text>
+          <Text className="text-xs text-slate-500 dark:text-slate-400 mb-3">
+            Choose whether file sections (e.g. December 2026) group by Photo Click Date (EXIF) or Upload Date.
+          </Text>
+          <View className="flex-row gap-2">
+            {[
+              ['photo_date', 'Photo Click Date (Default)'],
+              ['upload_date', 'Upload Date'],
+            ].map(([sourceKey, label]) => {
+              const active = dateGroupingSource === sourceKey;
+              return (
+                <Pressable
+                  key={sourceKey}
+                  onPress={() => setDateGroupingSource(sourceKey as any)}
+                  className={`flex-1 min-h-[44px] px-3 items-center justify-center rounded-xl border ${
+                    active
+                      ? 'bg-sky-50 dark:bg-sky-950 border-sky-600 dark:border-sky-400'
+                      : 'bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700'
+                  }`}
+                >
+                  <Text
+                    className={`text-xs font-semibold text-center ${
+                      active
+                        ? 'text-sky-700 dark:text-sky-300'
+                        : 'text-slate-700 dark:text-slate-300'
+                    }`}
+                  >
+                    {label}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
         </View>
 
         <View className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 mb-4">

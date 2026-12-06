@@ -26,6 +26,7 @@ import {
 import { useAuthStore } from '../../stores/authStore';
 import { useDriveStore } from '../../stores/driveStore';
 import { AppHeader } from '../../components/common/AppHeader';
+import { DisconnectedChannelBanner } from '../../components/common/DisconnectedChannelBanner';
 import { MediaPreviewPanel } from '../../components/files/MediaPreviewPanel';
 import { FolderPickerModal } from '../../components/common/FolderPickerModal';
 import { ConfirmationModal } from '../../components/common/ConfirmationModal';
@@ -221,7 +222,8 @@ export default function FilePreviewScreen() {
         onBack={() => router.back()}
       />
       <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        keyboardVerticalOffset={Platform.OS === 'ios' ? 64 : 24}
         className="flex-1"
       >
         <ScrollView
@@ -229,7 +231,9 @@ export default function FilePreviewScreen() {
           contentContainerStyle={{ paddingBottom: 48 }}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="on-drag"
+          automaticallyAdjustKeyboardInsets
         >
+        <DisconnectedChannelBanner compact />
         <MediaPreviewPanel
           file={file}
           localUri={localUri}

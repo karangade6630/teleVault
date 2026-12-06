@@ -214,12 +214,12 @@ test('groupFilesByMonthYear groups by capture metadata falling back to uploaded_
   const f2 = makeTestFile({
     id: 'f2',
     uploaded_at: '2026-12-03T12:00:00.000Z',
-    customMetadata: {},
+    customMetadata: { capture_date: '2026-12-03T12:00:00.000Z' },
   });
   const f3 = makeTestFile({
     id: 'f3',
     uploaded_at: '2026-10-20T12:00:00.000Z',
-    customMetadata: {},
+    customMetadata: { capture_date: '2026-10-20T12:00:00.000Z' },
   });
 
   assert.equal(getEffectiveCaptureTimestamp(f1), Date.parse('2026-10-05T08:00:00.000Z'));
@@ -234,5 +234,13 @@ test('groupFilesByMonthYear groups by capture metadata falling back to uploaded_
   const ascGroups = groupFilesByMonthYear([f1, f2, f3], 'asc');
   assert.equal(ascGroups[0]?.label, 'October 2026');
   assert.equal(ascGroups[1]?.label, 'December 2026');
+
+  // Test toggle to upload_date source
+  const uploadGroups = groupFilesByMonthYear([f1, f2, f3], 'desc', 'upload_date');
+  assert.equal(uploadGroups[0]?.label, 'December 2026');
+  assert.deepEqual(uploadGroups[0]?.files.map((f) => f.id), ['f1', 'f2']);
+  assert.equal(uploadGroups[1]?.label, 'October 2026');
+  assert.deepEqual(uploadGroups[1]?.files.map((f) => f.id), ['f3']);
 });
+
 

@@ -27,6 +27,7 @@ import androidx.compose.ui.unit.dp
 import com.example.data.local.VaultFileEntity
 import com.example.data.model.MediaCategory
 import com.example.data.model.SortOption
+import com.example.ui.components.DisconnectedChannelBanner
 import com.example.ui.components.FileListRow
 import com.example.ui.components.LazyListPaginationEffect
 import com.example.ui.components.PagedListFooter
@@ -44,6 +45,7 @@ fun SearchScreen(
     onLoadNextPage: () -> Unit,
     onRetryPage: () -> Unit,
     onOpenFile: (VaultFileEntity) -> Unit,
+    onConfigureChannel: () -> Unit = {},
     onPrefetchThumbnails: (List<VaultFileEntity>) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
@@ -108,6 +110,14 @@ fun SearchScreen(
                 contentPadding = PaddingValues(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
+                if (!state.channelConfig.isConnected) {
+                    item {
+                        DisconnectedChannelBanner(
+                            channel = state.channelConfig,
+                            onConnectChannel = onConfigureChannel
+                        )
+                    }
+                }
                 when {
                     state.pagedSearch.isInitialLoading && results.isEmpty() -> {
                         item {
@@ -121,7 +131,7 @@ fun SearchScreen(
                             }
                         }
                     }
-                    results.isEmpty() -> {
+                    results.isEmpty() && state.channelConfig.isConnected -> {
                         item {
                             VaultEmptyState(
                                 title = "No Matching Files",
@@ -129,7 +139,7 @@ fun SearchScreen(
                             )
                         }
                     }
-                    else -> {
+                    results.isNotEmpty() -> {
                         item {
                             Surface(
                                 modifier = Modifier.fillMaxWidth(),
@@ -142,6 +152,7 @@ fun SearchScreen(
                                         FileListRow(
                                             file = file,
                                             thumbnailPath = state.thumbnailPaths[file.id],
+                                            dateSource = state.dateGroupingSource,
                                             onClick = { onOpenFile(file) }
                                         )
                                         if (idx < results.lastIndex) {

@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -20,15 +21,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.ui.platform.LocalContext
-import coil.compose.AsyncImage
-import coil.request.ImageRequest
-import java.io.File
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.outlined.AudioFile
 import androidx.compose.material.icons.outlined.CheckBox
 import androidx.compose.material.icons.outlined.CheckBoxOutlineBlank
@@ -40,11 +36,11 @@ import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.LibraryMusic
 import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.PhotoLibrary
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.UploadFile
 import androidx.compose.material.icons.outlined.VideoFile
-import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -64,20 +60,108 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import coil.compose.AsyncImage
+import coil.request.ImageRequest
 import com.example.R
 import com.example.data.local.VaultFileEntity
 import com.example.data.local.VaultFolderEntity
+import com.example.data.model.ChannelConnectionStatus
+import com.example.data.model.DateGroupingSource
 import com.example.data.model.MediaCategory
 import com.example.data.model.TelegramChannelConfig
 import com.example.data.model.VaultFormatters
 import com.example.data.repository.CacheSummary
 import com.example.ui.theme.LocalTeleVaultColors
+import java.io.File
+
+@Composable
+fun DisconnectedChannelBanner(
+    channel: TelegramChannelConfig,
+    onConnectChannel: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val ext = LocalTeleVaultColors.current
+    val isOffline = channel.connectionStatus == ChannelConnectionStatus.OFFLINE_UNVERIFIED
+    val isMissingOrDenied = channel.connectionStatus == ChannelConnectionStatus.MISSING_OR_DELETED ||
+        channel.connectionStatus == ChannelConnectionStatus.PERMISSION_DENIED
+    val bgColor = if (isMissingOrDenied) ext.roseBg else ext.amberBg
+    val borderColor = if (isMissingOrDenied) ext.roseBorder else ext.amberBorder
+    val accentColor = if (isMissingOrDenied) ext.roseText else ext.amberText
+
+    val headline = when {
+        isOffline -> "Telegram Connection Offline"
+        else -> "No Telegram Channel Connected"
+    }
+    val detail = when {
+        !channel.statusMessage.isNullOrBlank() -> channel.statusMessage
+        channel.connectionStatus == ChannelConnectionStatus.MISSING_OR_DELETED ->
+            "Your previous Telegram channel was deleted or is no longer accessible. Connect or create a channel to access cloud storage; your local phone files remain safe."
+        channel.connectionStatus == ChannelConnectionStatus.PERMISSION_DENIED ->
+            "Telegram denied access or write permission for your bound channel. Reconnect or select another private channel."
+        channel.isSignedIn ->
+            "Signed in as ${channel.phone}. Connect an existing private channel or create a new one to view and back up cloud files."
+        else ->
+            "Sign in with Telegram and connect a private channel to sync, search, and back up files."
+    }
+
+    Surface(
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("disconnected_channel_banner"),
+        shape = MaterialTheme.shapes.large,
+        color = bgColor,
+        border = BorderStroke(1.dp, borderColor)
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    imageVector = Icons.Outlined.CloudOff,
+                    contentDescription = null,
+                    tint = accentColor
+                )
+                Spacer(Modifier.width(10.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = headline,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = accentColor
+                    )
+                    Text(
+                        text = detail,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                }
+            }
+            if (!isOffline) {
+                Button(
+                    onClick = onConnectChannel,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .testTag("disconnected_banner_connect_button")
+                ) {
+                    Text(
+                        text = if (channel.isSignedIn) "Connect or Create Channel" else "Sign In & Connect Channel",
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                }
+            }
+        }
+    }
+}
 
 @Composable
 fun StorageChannelCard(
@@ -88,11 +172,14 @@ fun StorageChannelCard(
     modifier: Modifier = Modifier
 ) {
     val ext = LocalTeleVaultColors.current
+    val isOffline = channel.connectionStatus == ChannelConnectionStatus.OFFLINE_UNVERIFIED
+    val isBroken = channel.connectionStatus == ChannelConnectionStatus.MISSING_OR_DELETED ||
+        channel.connectionStatus == ChannelConnectionStatus.PERMISSION_DENIED
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.large,
         color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, ext.cardBorder),
+        border = BorderStroke(1.dp, if (isBroken) ext.roseBorder else ext.cardBorder),
         tonalElevation = 1.dp
     ) {
         Row(
@@ -103,22 +190,32 @@ fun StorageChannelCard(
                 modifier = Modifier
                     .size(44.dp)
                     .clip(MaterialTheme.shapes.medium)
-                    .background(if (channel.isConnected) ext.skyBadgeBg else ext.amberBg),
+                    .background(
+                        when {
+                            isBroken -> ext.roseBg
+                            channel.isConnected -> ext.skyBadgeBg
+                            else -> ext.amberBg
+                        }
+                    ),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     imageVector = if (channel.isConnected) Icons.Outlined.CloudDone else Icons.Outlined.CloudOff,
                     contentDescription = null,
-                    tint = if (channel.isConnected) ext.skyAccentText else ext.amberText
+                    tint = when {
+                        isBroken -> ext.roseText
+                        channel.isConnected -> ext.skyAccentText
+                        else -> ext.amberText
+                    }
                 )
             }
             Spacer(Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = when {
+                        channel.isConnected && isOffline -> "${channel.channelTitle.ifBlank { "Private Channel" }} (Offline)"
                         channel.isConnected -> channel.channelTitle.ifBlank { "My Cloud Storage" }
-                        channel.isSignedIn -> "Signed In (${channel.phone})"
-                        else -> "Sign In with Phone"
+                        else -> "No Telegram Channel Connected"
                     },
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.onSurface,
@@ -127,13 +224,15 @@ fun StorageChannelCard(
                 )
                 Text(
                     text = when {
+                        isOffline -> "Offline — showing last verified vault state. Tap sync to re-check."
                         channel.isConnected -> "Private Channel · ${channel.phone}"
-                        channel.isSignedIn -> "Tap Setup to create or link your private channel"
-                        else -> "Log in with your Telegram number to create a private cloud channel"
+                        !channel.statusMessage.isNullOrBlank() -> channel.statusMessage
+                        channel.isSignedIn -> "Connect an existing private channel or create a new one"
+                        else -> "Sign in with your Telegram phone to connect a cloud channel"
                     },
                     style = MaterialTheme.typography.bodySmall,
-                    color = ext.mutedText,
-                    maxLines = 1,
+                    color = if (isBroken) ext.roseText else ext.mutedText,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
             }
@@ -159,7 +258,7 @@ fun StorageChannelCard(
                         .heightIn(min = 48.dp)
                         .testTag("configure_channel_button")
                 ) {
-                    Text(if (channel.isSignedIn) "Setup" else "Sign In")
+                    Text(if (channel.isSignedIn) "Connect" else "Sign In", maxLines = 1, softWrap = false)
                 }
             }
         }
@@ -453,6 +552,7 @@ fun FolderRowCard(
 fun FileListRow(
     file: VaultFileEntity,
     thumbnailPath: String? = null,
+    dateSource: DateGroupingSource = DateGroupingSource.PHOTO_DATE,
     selectable: Boolean = false,
     selected: Boolean = false,
     onToggleSelect: () -> Unit = {},
@@ -479,7 +579,7 @@ fun FileListRow(
         modifier = modifier
             .fillMaxWidth()
             .then(
-                if (selected) Modifier.background(ext.skyBadgeBg) else Modifier
+                if (selected) Modifier.background(ext.selectedSurfaceBg) else Modifier
             )
             .combinedClickable(
                 onClick = onClick,
@@ -500,7 +600,7 @@ fun FileListRow(
                 Icon(
                     imageVector = if (selected) Icons.Outlined.CheckBox else Icons.Outlined.CheckBoxOutlineBlank,
                     contentDescription = if (selected) "Deselect ${file.fileName}" else "Select ${file.fileName}",
-                    tint = if (selected) MaterialTheme.colorScheme.primary else ext.mutedText
+                    tint = if (selected) ext.selectedBorder else ext.mutedText
                 )
             }
         }
@@ -587,7 +687,8 @@ fun FileListRow(
                     }
                 }
             }
-            val dateLabel = VaultFormatters.formatShortDate(file.updatedAt.takeIf { it > 0L } ?: file.uploadedAt)
+            val displayTs = resolveFileDisplayTimestamp(file, dateSource)
+            val dateLabel = VaultFormatters.formatShortDate(displayTs)
             val msgTag = file.telegramMessageId?.let { " · #$it" } ?: " · Local"
             val holdTag = if (file.temporaryHold) " · Hold" else ""
             Text(

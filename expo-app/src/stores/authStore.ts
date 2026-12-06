@@ -1,5 +1,11 @@
 import { create } from 'zustand';
-import type { AuthStatus, StorageChannel, TelegramUser } from '../types/domain';
+import type {
+  AuthStatus,
+  ChannelConnectionStatus,
+  ChannelVerificationResult,
+  StorageChannel,
+  TelegramUser,
+} from '../types/domain';
 import {
   logoutTelegramAccount,
   requestPhoneOtp,
@@ -8,12 +14,13 @@ import {
   verifyTwoFactorPassword,
 } from '../services/telegram/telegramAuth';
 import {
+  clearChannelConfig,
   createPrivateStorageChannel,
   discoverExistingStorageChannel,
   getSavedChannelConfig,
   listBroadcastChannels,
   saveChannelConfig,
-  verifyChannelAccessible,
+  verifyChannelAccess,
 } from '../services/telegram/telegramChannel';
 import {
   isAuthInvalidTelegramError,
@@ -29,12 +36,20 @@ interface AuthState {
   channel: StorageChannel | null;
   availableChannels: StorageChannel[];
   channelMissing: boolean;
+  channelStatus: ChannelConnectionStatus;
+  channelStatusMessage: string | null;
+  channelCanDelete: boolean;
   phoneNumber: string;
   phoneCodeHash: string;
   error: string | null;
   loading: boolean;
 
   bootstrap: () => Promise<void>;
+  verifyCurrentChannel: () => Promise<ChannelVerificationResult | null>;
+  markChannelDisconnected: (
+    status: ChannelConnectionStatus,
+    message?: string | null
+  ) => Promise<void>;
   sendCode: (phoneNumber: string) => Promise<void>;
   submitOtp: (code: string) => Promise<{ requiresPassword: boolean }>;
   submitTwoFactor: (password: string) => Promise<void>;
@@ -50,6 +65,9 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   channel: null,
   availableChannels: [],
   channelMissing: false,
+  channelStatus: 'disconnected',
+  channelStatusMessage: null,
+  channelCanDelete: true,
   phoneNumber: '',
   phoneCodeHash: '',
   error: null,
@@ -60,31 +78,67 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     try {
       const { restored, user } = await restoreSessionIfAuthorized();
       if (!restored) {
-        set({ status: 'unauthenticated', user: null, channel: null });
+        set({
+          status: 'unauthenticated',
+          user: null,
+          channel: null,
+          channelMissing: false,
+          channelStatus: 'disconnected',
+          channelStatusMessage: null,
+        });
         return;
       }
-      let channel = await getSavedChannelConfig();
-      if (channel) {
-        const accessible = await verifyChannelAccessible(channel);
-        if (!accessible) {
-          channel = await discoverExistingStorageChannel();
+
+      const saved = await getSavedChannelConfig();
+      if (saved) {
+        const res = await verifyChannelAccess(saved);
+        if (res.status === 'missing_or_deleted' || res.status === 'permission_denied') {
+          await clearChannelConfig().catch(() => undefined);
           set({
             status: 'authenticated',
             user,
-            channel,
-            channelMissing: !channel,
+            channel: null,
+            channelMissing: true,
+            channelStatus: res.status,
+            channelStatusMessage:
+              res.message ||
+              'Connected Telegram channel was deleted or is no longer accessible.',
+            channelCanDelete: false,
           });
+          void migrateKeychainAccessibility();
           return;
         }
-      } else {
-        channel = await discoverExistingStorageChannel();
+
+        const updatedChannel: StorageChannel =
+          res.title && res.title !== saved.title ? { ...saved, title: res.title } : saved;
+        if (updatedChannel.title !== saved.title) {
+          await saveChannelConfig(updatedChannel).catch(() => undefined);
+        }
+        set({
+          status: 'authenticated',
+          user,
+          channel: updatedChannel,
+          channelMissing: false,
+          channelStatus: res.status,
+          channelStatusMessage: res.status === 'offline_unverified' ? res.message || null : null,
+          channelCanDelete: res.canDelete,
+        });
+        void migrateKeychainAccessibility();
+        return;
       }
-      set({ status: 'authenticated', user, channel, channelMissing: !channel });
+
+      const discovered = await discoverExistingStorageChannel().catch(() => null);
+      set({
+        status: 'authenticated',
+        user,
+        channel: discovered,
+        channelMissing: !discovered,
+        channelStatus: discovered ? 'connected' : 'disconnected',
+        channelStatusMessage: discovered ? null : 'No Telegram storage channel connected.',
+        channelCanDelete: Boolean(discovered),
+      });
       void migrateKeychainAccessibility();
     } catch (err) {
-      // A saved session plus a network failure means "offline", not "logged out".
-      // Kicking people to the login screen without internet would also force a fresh OTP,
-      // which is rate limited by Telegram and can lock them out for hours.
       if (isTransientTelegramError(err)) {
         const [session, cachedUser, cachedChannel] = await Promise.all([
           loadSecureSessionString().catch(() => ''),
@@ -97,6 +151,10 @@ export const useAuthStore = create<AuthState>((set, get) => ({
             user: cachedUser,
             channel: cachedChannel,
             channelMissing: !cachedChannel,
+            channelStatus: cachedChannel ? 'offline_unverified' : 'disconnected',
+            channelStatusMessage: cachedChannel
+              ? 'Offline — using cached channel until reconnected.'
+              : 'No Telegram storage channel connected.',
             error: null,
           });
           return;
@@ -104,6 +162,74 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       }
       const msg = err instanceof Error ? err.message : 'Unable to restore session.';
       set({ status: 'unauthenticated', error: msg });
+    }
+  },
+
+  verifyCurrentChannel: async () => {
+    const active = get().channel ?? (await getSavedChannelConfig().catch(() => null));
+    if (!active) {
+      set({
+        channel: null,
+        channelMissing: true,
+        channelStatus: 'disconnected',
+        channelStatusMessage: 'No Telegram storage channel connected.',
+        channelCanDelete: false,
+      });
+      return null;
+    }
+
+    const res = await verifyChannelAccess(active);
+    if (res.status === 'missing_or_deleted' || res.status === 'permission_denied') {
+      await clearChannelConfig().catch(() => undefined);
+      set({
+        channel: null,
+        channelMissing: true,
+        channelStatus: res.status,
+        channelStatusMessage:
+          res.message ||
+          'Connected Telegram channel was deleted or is no longer accessible.',
+        channelCanDelete: false,
+      });
+      return res;
+    }
+
+    const updatedChannel: StorageChannel =
+      res.title && res.title !== active.title ? { ...active, title: res.title } : active;
+    if (updatedChannel.title !== active.title) {
+      await saveChannelConfig(updatedChannel).catch(() => undefined);
+    }
+
+    set({
+      channel: updatedChannel,
+      channelMissing: false,
+      channelStatus: res.status,
+      channelStatusMessage: res.status === 'offline_unverified' ? res.message || null : null,
+      channelCanDelete: res.canDelete,
+    });
+    return res;
+  },
+
+  markChannelDisconnected: async (status, message = null) => {
+    if (
+      status === 'missing_or_deleted' ||
+      status === 'permission_denied' ||
+      status === 'disconnected'
+    ) {
+      await clearChannelConfig().catch(() => undefined);
+      set({
+        channel: null,
+        channelMissing: true,
+        channelStatus: status,
+        channelStatusMessage:
+          message ||
+          'Connected Telegram channel is unavailable. Connect or create a channel.',
+        channelCanDelete: false,
+      });
+    } else {
+      set({
+        channelStatus: status,
+        channelStatusMessage: message,
+      });
     }
   },
 
@@ -146,6 +272,9 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         user: res.user,
         channel: discovered,
         channelMissing: !discovered,
+        channelStatus: discovered ? 'connected' : 'disconnected',
+        channelStatusMessage: discovered ? null : 'No Telegram storage channel connected.',
+        channelCanDelete: Boolean(discovered),
         loading: false,
       });
       return { requiresPassword: false };
@@ -173,6 +302,9 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         user,
         channel: discovered,
         channelMissing: !discovered,
+        channelStatus: discovered ? 'connected' : 'disconnected',
+        channelStatusMessage: discovered ? null : 'No Telegram storage channel connected.',
+        channelCanDelete: Boolean(discovered),
         loading: false,
       });
     } catch (err) {
@@ -194,8 +326,22 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   selectExistingChannel: async (channel: StorageChannel) => {
     set({ loading: true, error: null });
     try {
+      const res = await verifyChannelAccess(channel);
+      if (res.status === 'missing_or_deleted' || res.status === 'permission_denied') {
+        const msg =
+          res.message || 'Selected channel is missing or lacks posting permission.';
+        set({ loading: false, error: msg });
+        throw new Error(msg);
+      }
       await saveChannelConfig(channel);
-      set({ channel, channelMissing: false, loading: false });
+      set({
+        channel,
+        channelMissing: false,
+        channelStatus: res.status,
+        channelStatusMessage: null,
+        channelCanDelete: res.canDelete,
+        loading: false,
+      });
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Failed to bind channel.';
       set({ loading: false, error: msg });
@@ -207,7 +353,14 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     set({ loading: true, error: null });
     try {
       const channel = await createPrivateStorageChannel(title);
-      set({ channel, channelMissing: false, loading: false });
+      set({
+        channel,
+        channelMissing: false,
+        channelStatus: 'connected',
+        channelStatusMessage: null,
+        channelCanDelete: true,
+        loading: false,
+      });
       return channel;
     } catch (err) {
       const msg = (err as { message?: string })?.message || 'Could not create private channel.';
@@ -224,6 +377,10 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       user: null,
       channel: null,
       availableChannels: [],
+      channelMissing: false,
+      channelStatus: 'disconnected',
+      channelStatusMessage: null,
+      channelCanDelete: true,
       phoneNumber: '',
       phoneCodeHash: '',
       loading: false,

@@ -17,6 +17,8 @@ import com.example.data.local.TransferJobEntity
 import com.example.data.local.VaultFileCursor
 import com.example.data.local.VaultFileEntity
 import com.example.data.local.VaultFolderEntity
+import com.example.data.model.ChannelConnectionStatus
+import com.example.data.model.DateGroupingSource
 import com.example.data.model.FailedBackupItem
 import com.example.data.model.FilesViewMode
 import com.example.data.model.FolderBackupConfig
@@ -41,6 +43,7 @@ import com.example.data.repository.CacheSummary
 import com.example.data.repository.PhoneLoginResult
 import com.example.data.repository.PhoneSendCodeResult
 import com.example.data.repository.VaultRepository
+import com.example.data.storage.AndroidBackupStorageService
 import com.example.ui.navigation.MediaGalleryRoute
 import com.example.util.DeviceExportHelper
 import com.example.util.runCatchingNonCancel
@@ -141,6 +144,7 @@ data class VaultUiState(
     val pagedTransfers: PagedListState<TransferJobEntity> = PagedListState(),
     val pagedScannedFiles: PagedListState<ScannedPhoneFileEntity> = PagedListState(),
     val filesViewMode: FilesViewMode = FilesViewMode.LIST,
+    val dateGroupingSource: DateGroupingSource = DateGroupingSource.PHOTO_DATE,
     val filesCategoryFilter: MediaCategory = MediaCategory.ALL,
     val filesSearchQuery: String = "",
     val filesSort: SortOption = SortOption.NEWEST,
@@ -165,6 +169,8 @@ data class VaultUiState(
     val loadingOlderRemote: Boolean = false,
     val remoteHistoryError: String? = null,
     val pendingSafFolder: PendingSafFolderDraft? = null,
+    val retryingFailedBackup: Boolean = false,
+    val blockedSafWarning: String? = null,
     val uploadBatchSummary: UploadBatchSummary = UploadBatchSummary(),
     val liveBackupItems: List<LiveBackupItem> = emptyList()
 )
@@ -213,12 +219,16 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
     private val scannedSearchQuery = MutableStateFlow("")
     private val scannedSort = MutableStateFlow(SortOption.NEWEST)
 
+    private val storageService = AndroidBackupStorageService(application)
     private val loadingOlderRemote = MutableStateFlow(false)
     private val remoteHistoryError = MutableStateFlow<String?>(null)
     private val pendingSafFolderDraft = MutableStateFlow<PendingSafFolderDraft?>(null)
     private val regrantTargetFolderUri = MutableStateFlow<String?>(null)
+    private val retryingFailedBackup = MutableStateFlow(false)
+    private val blockedSafWarning = MutableStateFlow<String?>(null)
 
     private var lastResumeScanElapsedMs: Long = 0L
+    private var lastChannelVerifyElapsedMs: Long = 0L
 
     private val filesPaginator = CursorPaginator<VaultFileEntity, VaultFileCursor>(
         scope = viewModelScope,
@@ -230,7 +240,8 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
                 fileName = it.fileName,
                 category = it.category,
                 fileSize = it.fileSize,
-                uploadedAt = it.uploadedAt
+                uploadedAt = it.uploadedAt,
+                effectiveCapturedAt = it.capturedAt.takeIf { ts -> ts > 0L } ?: it.sourceModifiedAt
             )
         },
         pageLoader = { cursor, limit ->
@@ -257,7 +268,8 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
                 fileName = it.fileName,
                 category = it.category,
                 fileSize = it.fileSize,
-                uploadedAt = it.uploadedAt
+                uploadedAt = it.uploadedAt,
+                effectiveCapturedAt = it.capturedAt.takeIf { ts -> ts > 0L } ?: it.sourceModifiedAt
             )
         },
         pageLoader = { cursor, limit ->
@@ -285,7 +297,8 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
                 fileName = it.fileName,
                 category = it.category,
                 fileSize = it.fileSize,
-                uploadedAt = it.uploadedAt
+                uploadedAt = it.uploadedAt,
+                effectiveCapturedAt = it.capturedAt.takeIf { ts -> ts > 0L } ?: it.sourceModifiedAt
             )
         },
         pageLoader = { cursor, limit ->
@@ -379,9 +392,21 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             repository.ensureRootFolder()
             refreshCacheSummary()
+            runCatchingNonCancel { repository.checkFolderPermissionsNow() }
             val restored = repository.restoreSavedSessionIfPresent()
-            if (restored?.isConnected == true) {
-                launch { runCatchingNonCancel { repository.prefetchThumbnails() } }
+            if (restored?.hasBoundChannelId == true) {
+                lastChannelVerifyElapsedMs = SystemClock.elapsedRealtime()
+                val verification = runCatchingNonCancel {
+                    repository.verifyConnectedChannel(forceRefresh = true)
+                }.getOrNull()
+                if (verification?.accessible == true && !verification.transientNetworkError) {
+                    launch {
+                        runCatchingNonCancel { repository.syncChannelHistory(loadOlder = false) }
+                        runCatchingNonCancel { repository.prefetchThumbnails() }
+                    }
+                } else if (verification != null && !verification.accessible) {
+                    errorBanner.value = verification.message
+                }
             }
         }
 
@@ -390,6 +415,21 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
         folderDetailPaginator.loadInitial(showLoading = true)
         searchPaginator.loadInitial(showLoading = true)
         transfersPaginator.loadInitial(showLoading = true)
+
+        // Reset/refresh paginators whenever active channel connection changes
+        viewModelScope.launch {
+            repository.channelConfig
+                .combine(repository.dateGroupingSource) { cfg, dateSrc ->
+                    Triple(cfg.channelId, cfg.isConnected, dateSrc)
+                }
+                .distinctUntilChanged()
+                .drop(1)
+                .collect {
+                    filesPaginator.loadInitial(showLoading = false)
+                    folderDetailPaginator.loadInitial(showLoading = false)
+                    searchPaginator.loadInitial(showLoading = false)
+                }
+        }
 
         // Reactive refreshes for All Files (filter changes reset to page 1; DB mutations preserve scroll window)
         viewModelScope.launch {
@@ -483,14 +523,14 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
                 }
         }
 
-        // Reactive refreshes for FullScreenGalleryScreen on any DB file mutation
+        // Reactive refreshes for FullScreenGalleryScreen on any DB file mutation or date source toggle
         viewModelScope.launch {
             combine(
                 galleryRoute,
                 repository.filesMutationToken,
                 filesSort,
                 folderSort,
-                searchSort
+                combine(searchSort, repository.dateGroupingSource) { s, d -> s to d }
             ) { route, _, _, _, _ -> route }
                 .collect { route ->
                     if (route == null) return@collect
@@ -531,6 +571,7 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
 
     private data class FilesFilterSnapshot(
         val viewMode: FilesViewMode,
+        val dateGroupingSource: DateGroupingSource,
         val category: MediaCategory,
         val query: String,
         val sort: SortOption
@@ -599,7 +640,9 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
         val liveBackupItems: List<LiveBackupItem>,
         val loadingOlderRemote: Boolean,
         val remoteHistoryError: String?,
-        val pendingSafFolder: PendingSafFolderDraft?
+        val pendingSafFolder: PendingSafFolderDraft?,
+        val retryingFailedBackup: Boolean,
+        val blockedSafWarning: String?
     )
 
     private val coreFlow = combine(
@@ -652,11 +695,12 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
 
     private val filesFilterFlow = combine(
         repository.filesViewMode,
+        repository.dateGroupingSource,
         filesCategoryFilter,
         filesSearchQuery,
         filesSort
-    ) { viewMode, category, query, sort ->
-        FilesFilterSnapshot(viewMode, category, query, sort)
+    ) { viewMode, dateSource, category, query, sort ->
+        FilesFilterSnapshot(viewMode, dateSource, category, query, sort)
     }
 
     private val folderFilterFlow = combine(
@@ -744,16 +788,34 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
         t.copy(error = e)
     }
 
+    private val scannerExtrasFlow = combine(
+        loadingOlderRemote,
+        remoteHistoryError,
+        pendingSafFolderDraft,
+        retryingFailedBackup,
+        blockedSafWarning
+    ) { loadingRemote, remoteErr, draft, retrying, blocked ->
+        listOf(loadingRemote, remoteErr, draft, retrying, blocked)
+    }
+
     private val liveFlow = combine(
         combinedBackupStatus,
         repository.thumbnailPaths,
         repository.uploadBatchSummaryFlow,
         repository.liveBackupItemsFlow,
-        combine(loadingOlderRemote, remoteHistoryError, pendingSafFolderDraft) { loadingRemote, remoteErr, draft ->
-            Triple(loadingRemote, remoteErr, draft)
-        }
-    ) { bStatus, thumbs, batch, live, (loadingRemote, remoteErr, draft) ->
-        LiveSnapshot(bStatus, thumbs, batch, live, loadingRemote, remoteErr, draft)
+        scannerExtrasFlow
+    ) { bStatus, thumbs, batch, live, extras ->
+        LiveSnapshot(
+            backupStatus = bStatus,
+            thumbnailPaths = thumbs,
+            uploadBatchSummary = batch,
+            liveBackupItems = live,
+            loadingOlderRemote = extras[0] as Boolean,
+            remoteHistoryError = extras[1] as String?,
+            pendingSafFolder = extras[2] as PendingSafFolderDraft?,
+            retryingFailedBackup = extras[3] as Boolean,
+            blockedSafWarning = extras[4] as String?
+        )
     }
 
     val uiState: StateFlow<VaultUiState> = combine(
@@ -809,6 +871,7 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
             pagedTransfers = paged.pagedTransfers,
             pagedScannedFiles = paged.pagedScannedFiles,
             filesViewMode = filters.files.viewMode,
+            dateGroupingSource = filters.files.dateGroupingSource,
             filesCategoryFilter = filters.files.category,
             filesSearchQuery = filters.files.query,
             filesSort = filters.files.sort,
@@ -833,6 +896,8 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
             loadingOlderRemote = live.loadingOlderRemote,
             remoteHistoryError = live.remoteHistoryError,
             pendingSafFolder = live.pendingSafFolder,
+            retryingFailedBackup = live.retryingFailedBackup,
+            blockedSafWarning = live.blockedSafWarning,
             uploadBatchSummary = live.uploadBatchSummary,
             liveBackupItems = live.liveBackupItems
         )
@@ -850,6 +915,10 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setFilesViewMode(mode: FilesViewMode) {
         viewModelScope.launch { repository.setFilesViewMode(mode) }
+    }
+
+    fun setDateGroupingSource(source: DateGroupingSource) {
+        viewModelScope.launch { repository.setDateGroupingSource(source) }
     }
 
     fun openGallery(route: MediaGalleryRoute) {
@@ -1660,14 +1729,18 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
 
     fun purgeFile(fileId: String, onDone: () -> Unit = {}) {
         viewModelScope.launch {
-            runCatchingNonCancel { repository.purgeFile(fileId) }
-                .onSuccess { ok ->
+            runCatchingNonCancel { repository.purgeFileWithStatus(fileId) }
+                .onSuccess { res ->
                     refreshCacheSummary()
-                    if (ok) {
-                        statusBanner.value = "Permanently purged file."
+                    if (res.deletedLocally) {
+                        if (!res.warningMessage.isNullOrBlank()) {
+                            statusBanner.value = res.warningMessage
+                        } else {
+                            statusBanner.value = "Permanently deleted from vault and Telegram."
+                        }
                         onDone()
                     } else {
-                        errorBanner.value = "Release Temporary Hold before purging this file."
+                        errorBanner.value = res.warningMessage ?: "Release Temporary Hold before purging this file."
                     }
                 }
                 .onFailure { err ->
@@ -1813,11 +1886,38 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun defaultSafPickerInitialUri(): Uri = storageService.defaultInitialPickerUri()
+
+    fun dismissBlockedSafWarning() {
+        blockedSafWarning.value = null
+    }
+
+    fun createAppBackupFolder() {
+        viewModelScope.launch {
+            runCatchingNonCancel { repository.createAndRegisterAppBackupFolder() }
+                .onSuccess { cfg ->
+                    blockedSafWarning.value = null
+                    BackupWorkScheduler.syncPeriodicSchedule(getApplication(), cfg)
+                    statusBanner.value = "App Backup Folder ready (TeleVaultBackups)."
+                }
+                .onFailure { err ->
+                    errorBanner.value = err.message ?: "Could not create App Backup Folder."
+                }
+        }
+    }
+
     fun setRegrantTargetFolderUri(folderUri: String?) {
         regrantTargetFolderUri.value = folderUri
     }
 
     fun preparePendingSafFolder(treeUri: Uri) {
+        val blockedReason = storageService.isBlockedTreeUri(treeUri)
+        if (blockedReason != null) {
+            blockedSafWarning.value = blockedReason
+            errorBanner.value = blockedReason
+            return
+        }
+        blockedSafWarning.value = null
         val replaceTarget = regrantTargetFolderUri.value
         regrantTargetFolderUri.value = null
         viewModelScope.launch {
@@ -1825,13 +1925,16 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
                 repository.getCurrentBackupConfig().folders.firstOrNull { it.uriString == target }
             }
             val (displayName, canRead) = withContext(Dispatchers.IO) {
+                storageService.takePersistableReadPermission(treeUri)
                 val doc = DocumentFile.fromTreeUri(getApplication(), treeUri)
                 val name = doc?.name?.takeIf { it.isNotBlank() } ?: "Phone Folder"
                 val readable = doc != null && doc.exists() && doc.canRead()
                 name to readable
             }
             if (!canRead) {
-                errorBanner.value = "Android denied read access to that folder. Try picking a subfolder or picking files directly."
+                val msg = "Android denied read access to that folder. Try picking a subfolder, creating the App Backup Folder, or picking files directly."
+                blockedSafWarning.value = msg
+                errorBanner.value = msg
                 return@launch
             }
             pendingSafFolderDraft.value = PendingSafFolderDraft(
@@ -1936,17 +2039,21 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
                 }
                 val matched = added?.matchingCount ?: 0
                 val folderLabel = added?.name ?: cleanName
+                val channelConnected = repository.channelConfig.first().isConnected
                 repository.publishBackupStatus(
                     repository.backupStatusFlow.value.copy(
                         scanning = false,
-                        message = if (matched > 0) {
-                            "Scanned $folderLabel · $matched matching file(s). Starting backup..."
-                        } else {
-                            "Scanned $folderLabel · No selected media found."
+                        message = when {
+                            matched > 0 && channelConnected ->
+                                "Scanned $folderLabel · $matched matching file(s). Starting backup..."
+                            matched > 0 ->
+                                "Scanned $folderLabel · $matched local file(s) ready (connect Telegram channel to back up)."
+                            else ->
+                                "Scanned $folderLabel · No selected media found."
                         }
                     )
                 )
-                if (matched > 0) {
+                if (matched > 0 && channelConnected) {
                     BackupWorkScheduler.enqueueImmediateBackup(
                         context = getApplication(),
                         wifiOnly = cfg.wifiOnly,
@@ -1959,6 +2066,8 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
                         "Backing up $matched file(s) from $folderLabel..."
                     }
                     onStarted()
+                } else if (matched > 0) {
+                    statusBanner.value = "Added $folderLabel ($matched local file(s) scanned). Connect a Telegram channel to back up."
                 } else {
                     statusBanner.value = "Added $folderLabel (no matching files found for selected types)."
                 }
@@ -2079,12 +2188,24 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
                 errorBanner.value = "Select at least one phone folder to back up."
                 return@launch
             }
+            if (selected.none { it.hasPermission }) {
+                errorBanner.value = "Selected folder(s) need permission re-granted before backing up."
+                return@launch
+            }
             if (selected.all { !it.filters.anyEnabled }) {
                 errorBanner.value = "No selected media found. Enable at least one file type in a selected folder."
                 return@launch
             }
             if (selected.all { it.scanState == FolderScanState.READY && it.matchingCount == 0 }) {
                 errorBanner.value = "No selected media found."
+                return@launch
+            }
+            val channelCheck = runCatchingNonCancel {
+                repository.verifyConnectedChannel(forceRefresh = false)
+            }.getOrNull()
+            if (channelCheck == null || (!channelCheck.accessible && !channelCheck.transientNetworkError)) {
+                errorBanner.value = channelCheck?.message
+                    ?: "No Telegram channel connected — connect or create a channel before backing up."
                 return@launch
             }
             BackupWorkScheduler.syncPeriodicSchedule(getApplication(), cfg)
@@ -2103,43 +2224,72 @@ class VaultViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun checkIncrementalBackupOnResume() {
+    fun onAppForegroundResumed() {
         val nowElapsed = SystemClock.elapsedRealtime()
-        if (lastResumeScanElapsedMs > 0L && nowElapsed - lastResumeScanElapsedMs < 5 * 60 * 1000L) {
-            return
-        }
         viewModelScope.launch {
-            val cfg = repository.getCurrentBackupConfig()
-            if (!cfg.backgroundSyncEnabled || cfg.folders.none { it.selected }) return@launch
-            val status = repository.backupStatusFlow.value
-            if (status.running || status.scanning) return@launch
-            lastResumeScanElapsedMs = SystemClock.elapsedRealtime()
-            BackupWorkScheduler.syncPeriodicSchedule(getApplication(), cfg)
-            BackupWorkScheduler.enqueueImmediateBackup(
-                context = getApplication(),
-                wifiOnly = cfg.wifiOnly,
-                pauseOnLowBattery = cfg.pauseOnLowBattery,
-                userInitiated = false
-            )
+            runCatchingNonCancel { repository.checkFolderPermissionsNow() }
+
+            if (lastChannelVerifyElapsedMs == 0L || nowElapsed - lastChannelVerifyElapsedMs >= 20_000L) {
+                lastChannelVerifyElapsedMs = nowElapsed
+                val channelCfg = repository.channelConfig.first()
+                if (channelCfg.hasBoundChannelId) {
+                    val verification = runCatchingNonCancel {
+                        repository.verifyConnectedChannel(forceRefresh = true)
+                    }.getOrNull()
+                    if (verification?.accessible == true && !verification.transientNetworkError && !syncing.value) {
+                        launch {
+                            runCatchingNonCancel { repository.syncChannelHistory(loadOlder = false) }
+                        }
+                    } else if (verification != null && !verification.accessible) {
+                        errorBanner.value = verification.message
+                    }
+                }
+            }
+
+            if (lastResumeScanElapsedMs == 0L || nowElapsed - lastResumeScanElapsedMs >= 5 * 60 * 1000L) {
+                val cfg = repository.getCurrentBackupConfig()
+                val channelCfg = repository.channelConfig.first()
+                if (!cfg.backgroundSyncEnabled || !channelCfg.isConnected || cfg.folders.none { it.selected && it.hasPermission }) {
+                    return@launch
+                }
+                val status = repository.backupStatusFlow.value
+                if (status.running || status.scanning) return@launch
+                lastResumeScanElapsedMs = SystemClock.elapsedRealtime()
+                BackupWorkScheduler.syncPeriodicSchedule(getApplication(), cfg)
+                BackupWorkScheduler.enqueueImmediateBackup(
+                    context = getApplication(),
+                    wifiOnly = cfg.wifiOnly,
+                    pauseOnLowBattery = cfg.pauseOnLowBattery,
+                    userInitiated = false
+                )
+            }
         }
     }
 
+    fun checkIncrementalBackupOnResume() = onAppForegroundResumed()
+
     fun retryFailedBackupItems() {
+        if (retryingFailedBackup.value) return
         viewModelScope.launch {
-            runCatchingNonCancel { repository.retryFailedBackupItems() }
-                .onSuccess { result ->
-                    when {
-                        result.deferredReason != null -> errorBanner.value = result.deferredReason
-                        result.failedCount > 0 -> errorBanner.value =
-                            "Recovered ${result.uploadedCount} file(s); ${result.failedCount} still failed: ${result.lastError ?: "Check connection"}"
-                        result.uploadedCount > 0 ->
-                            statusBanner.value = "Retried and backed up ${result.uploadedCount} file(s)."
-                        else -> statusBanner.value = "No failed backup items remaining."
+            retryingFailedBackup.value = true
+            try {
+                runCatchingNonCancel { repository.retryFailedBackupItems() }
+                    .onSuccess { result ->
+                        when {
+                            result.deferredReason != null -> errorBanner.value = result.deferredReason
+                            result.failedCount > 0 -> errorBanner.value =
+                                "Recovered ${result.uploadedCount} file(s); ${result.failedCount} still failed: ${result.lastError ?: "Check permissions or file access"}"
+                            result.uploadedCount > 0 ->
+                                statusBanner.value = "Retried and backed up ${result.uploadedCount} file(s)."
+                            else -> statusBanner.value = "All eligible failed backup items were cleared."
+                        }
                     }
-                }
-                .onFailure { err ->
-                    errorBanner.value = err.message ?: "Failed to retry backup items."
-                }
+                    .onFailure { err ->
+                        errorBanner.value = err.message ?: "Failed to retry backup items."
+                    }
+            } finally {
+                retryingFailedBackup.value = false
+            }
         }
     }
 

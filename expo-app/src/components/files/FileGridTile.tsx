@@ -42,7 +42,10 @@ function FileGridTileBase({
     >
       <View
         className="flex-1 rounded-lg overflow-hidden items-center justify-center bg-slate-100 dark:bg-slate-800"
-        style={thumbUri ? undefined : { backgroundColor: tint }}
+        style={[
+          thumbUri ? undefined : { backgroundColor: tint },
+          selectable && selected ? { borderWidth: 2.5, borderColor: '#075985' } : undefined,
+        ]}
       >
         {thumbUri ? (
           <Image
@@ -75,18 +78,25 @@ function FileGridTileBase({
         ) : null}
 
         {file.sync_status === 'updated' ? (
-          <View className="absolute bottom-1.5 right-1.5 px-1.5 py-0.5 rounded bg-sky-600/90">
+          <View className="absolute bottom-1.5 right-1.5 px-1.5 py-0.5 rounded bg-sky-800/95">
             <Text className="text-[9px] font-bold text-white">Updated</Text>
           </View>
         ) : null}
 
         {selectable ? (
           <>
-            {selected ? <View className="absolute inset-0 bg-sky-500/30" /> : null}
+            {selected ? (
+              <View
+                className="absolute inset-0"
+                style={{ backgroundColor: 'rgba(7, 89, 133, 0.36)' }}
+              />
+            ) : null}
             <View
-              className={`absolute top-1.5 right-1.5 w-6 h-6 rounded-full items-center justify-center border-2 ${
-                selected ? 'bg-sky-600 border-white' : 'bg-black/30 border-white'
-              }`}
+              className="absolute top-1.5 right-1.5 w-6 h-6 rounded-full items-center justify-center border-2"
+              style={{
+                backgroundColor: selected ? '#075985' : 'rgba(15, 23, 42, 0.38)',
+                borderColor: '#FFFFFF',
+              }}
             >
               {selected ? <Check size={14} color="#FFFFFF" /> : null}
             </View>

@@ -452,10 +452,15 @@ export async function fetchChannelStateAndDiff(
     for (let i = 0; i < uniqueIds.length; i += 100) {
       const chunk = uniqueIds.slice(i, i + 100);
       const msgs = await client.getMessages(inputChannel, { ids: chunk });
+      if (!Array.isArray(msgs)) continue;
       for (let idx = 0; idx < chunk.length; idx++) {
-        const m = msgs?.[idx];
+        const m = msgs[idx] as { className?: string } | Api.MessageEmpty | undefined;
         const msgId = chunk[idx];
-        if (msgId !== undefined && (!m || m instanceof Api.MessageEmpty)) {
+        const isEmpty =
+          !m ||
+          m instanceof Api.MessageEmpty ||
+          m.className === 'MessageEmpty';
+        if (msgId !== undefined && isEmpty) {
           deletedSet.add(msgId);
         }
       }

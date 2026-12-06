@@ -33,20 +33,34 @@ data class QueueFolderStatusCount(
 
 @Dao
 interface VaultDao {
-    @Query("SELECT * FROM folders WHERE deletedAt IS NULL ORDER BY CASE WHEN id = 'root' THEN 0 ELSE 1 END, name COLLATE NOCASE ASC")
-    fun observeActiveFolders(): Flow<List<VaultFolderEntity>>
+    @Query(
+        """
+        SELECT * FROM folders
+        WHERE deletedAt IS NULL
+          AND (id = 'root' OR (:activeChannelId != '' AND (telegramChannelId = :activeChannelId OR telegramChannelId = '')))
+        ORDER BY CASE WHEN id = 'root' THEN 0 ELSE 1 END, name COLLATE NOCASE ASC
+        """
+    )
+    fun observeActiveFolders(activeChannelId: String): Flow<List<VaultFolderEntity>>
 
-    @Query("SELECT * FROM folders WHERE deletedAt IS NULL ORDER BY CASE WHEN id = 'root' THEN 0 ELSE 1 END, name COLLATE NOCASE ASC")
-    suspend fun getAllActiveFolders(): List<VaultFolderEntity>
+    @Query(
+        """
+        SELECT * FROM folders
+        WHERE deletedAt IS NULL
+          AND (id = 'root' OR (:activeChannelId != '' AND (telegramChannelId = :activeChannelId OR telegramChannelId = '')))
+        ORDER BY CASE WHEN id = 'root' THEN 0 ELSE 1 END, name COLLATE NOCASE ASC
+        """
+    )
+    suspend fun getAllActiveFolders(activeChannelId: String): List<VaultFolderEntity>
 
-    @Query("SELECT * FROM files WHERE deletedAt IS NULL ORDER BY uploadedAt DESC")
-    fun observeActiveFiles(): Flow<List<VaultFileEntity>>
+    @Query("SELECT * FROM files WHERE deletedAt IS NULL AND :activeChannelId != '' AND telegramChannelId = :activeChannelId ORDER BY uploadedAt DESC")
+    fun observeActiveFiles(activeChannelId: String): Flow<List<VaultFileEntity>>
 
-    @Query("SELECT * FROM files WHERE deletedAt IS NULL ORDER BY uploadedAt DESC LIMIT :limit")
-    fun observeRecentActiveFiles(limit: Int = 6): Flow<List<VaultFileEntity>>
+    @Query("SELECT * FROM files WHERE deletedAt IS NULL AND :activeChannelId != '' AND telegramChannelId = :activeChannelId ORDER BY uploadedAt DESC LIMIT :limit")
+    fun observeRecentActiveFiles(activeChannelId: String, limit: Int = 6): Flow<List<VaultFileEntity>>
 
-    @Query("SELECT * FROM files WHERE deletedAt IS NOT NULL ORDER BY deletedAt DESC")
-    fun observeTrashedFiles(): Flow<List<VaultFileEntity>>
+    @Query("SELECT * FROM files WHERE deletedAt IS NOT NULL AND :activeChannelId != '' AND telegramChannelId = :activeChannelId ORDER BY deletedAt DESC")
+    fun observeTrashedFiles(activeChannelId: String): Flow<List<VaultFileEntity>>
 
     @Query("SELECT * FROM files WHERE id = :fileId LIMIT 1")
     fun observeFileById(fileId: String): Flow<VaultFileEntity?>
@@ -54,11 +68,32 @@ interface VaultDao {
     @Query("SELECT * FROM files WHERE id = :fileId LIMIT 1")
     suspend fun getFileById(fileId: String): VaultFileEntity?
 
+    @Query("SELECT * FROM files WHERE telegramChannelId = :channelId")
+    suspend fun getFilesByChannel(channelId: String): List<VaultFileEntity>
+
+    @Query("SELECT * FROM files WHERE deletedAt IS NULL AND telegramChannelId = :channelId AND telegramMessageId IS NOT NULL AND telegramMessageId > 0")
+    suspend fun getActiveTrackedFilesForChannel(channelId: String): List<VaultFileEntity>
+
+    @Query("SELECT * FROM files WHERE telegramChannelId = :channelId AND telegramMessageId IN (:messageIds)")
+    suspend fun getFilesByTelegramMessageIds(channelId: String, messageIds: List<Long>): List<VaultFileEntity>
+
+    @Query("DELETE FROM files WHERE id IN (:ids)")
+    suspend fun hardDeleteFilesByIds(ids: List<String>)
+
     @Query("SELECT * FROM folders WHERE id = :folderId LIMIT 1")
     suspend fun getFolderById(folderId: String): VaultFolderEntity?
 
-    @Query("SELECT * FROM folders WHERE deletedAt IS NULL AND parentId = :parentId AND LOWER(name) = LOWER(:name) LIMIT 1")
-    suspend fun findChildFolderByName(parentId: String, name: String): VaultFolderEntity?
+    @Query(
+        """
+        SELECT * FROM folders
+        WHERE deletedAt IS NULL
+          AND parentId = :parentId
+          AND LOWER(name) = LOWER(:name)
+          AND (telegramChannelId = :channelId OR telegramChannelId = '')
+        LIMIT 1
+        """
+    )
+    suspend fun findChildFolderByName(parentId: String, name: String, channelId: String = ""): VaultFolderEntity?
 
     @Query("SELECT * FROM transfers ORDER BY updatedAt DESC")
     fun observeTransfers(): Flow<List<TransferJobEntity>>
@@ -72,23 +107,37 @@ interface VaultDao {
     @Query("SELECT COALESCE(MAX(updatedAt), 0) || ':' || COUNT(*) FROM transfers")
     fun observeTransferMutationToken(): Flow<String>
 
-    @Query("SELECT category, COUNT(*) AS itemCount, COALESCE(SUM(fileSize), 0) AS totalBytes FROM files WHERE deletedAt IS NULL GROUP BY category")
-    fun observeCategoryAggregates(): Flow<List<CategoryAggregate>>
+    @Query(
+        """
+        SELECT category, COUNT(*) AS itemCount, COALESCE(SUM(fileSize), 0) AS totalBytes
+        FROM files
+        WHERE deletedAt IS NULL AND :activeChannelId != '' AND telegramChannelId = :activeChannelId
+        GROUP BY category
+        """
+    )
+    fun observeCategoryAggregates(activeChannelId: String): Flow<List<CategoryAggregate>>
 
-    @Query("SELECT folderId, COUNT(*) AS fileCount FROM files WHERE deletedAt IS NULL GROUP BY folderId")
-    fun observeFolderFileCounts(): Flow<List<FolderFileCount>>
+    @Query(
+        """
+        SELECT folderId, COUNT(*) AS fileCount
+        FROM files
+        WHERE deletedAt IS NULL AND :activeChannelId != '' AND telegramChannelId = :activeChannelId
+        GROUP BY folderId
+        """
+    )
+    fun observeFolderFileCounts(activeChannelId: String): Flow<List<FolderFileCount>>
 
-    @Query("SELECT COUNT(*) FROM files WHERE deletedAt IS NULL")
-    fun observeTotalFileCount(): Flow<Int>
+    @Query("SELECT COUNT(*) FROM files WHERE deletedAt IS NULL AND :activeChannelId != '' AND telegramChannelId = :activeChannelId")
+    fun observeTotalFileCount(activeChannelId: String): Flow<Int>
 
-    @Query("SELECT COUNT(*) FROM files WHERE deletedAt IS NULL AND folderId = 'root'")
-    fun observeRootFileCount(): Flow<Int>
+    @Query("SELECT COUNT(*) FROM files WHERE deletedAt IS NULL AND folderId = 'root' AND :activeChannelId != '' AND telegramChannelId = :activeChannelId")
+    fun observeRootFileCount(activeChannelId: String): Flow<Int>
 
-    @Query("SELECT COUNT(*) FROM files WHERE deletedAt IS NOT NULL")
-    fun observeTrashedCount(): Flow<Int>
+    @Query("SELECT COUNT(*) FROM files WHERE deletedAt IS NOT NULL AND :activeChannelId != '' AND telegramChannelId = :activeChannelId")
+    fun observeTrashedCount(activeChannelId: String): Flow<Int>
 
-    @Query("SELECT COALESCE(MAX(updatedAt), 0) || ':' || COUNT(*) FROM files WHERE deletedAt IS NULL")
-    fun observeFilesMutationToken(): Flow<String>
+    @Query("SELECT COALESCE(MAX(updatedAt), 0) || ':' || COUNT(*) || ':' || :activeChannelId FROM files WHERE deletedAt IS NULL AND :activeChannelId != '' AND telegramChannelId = :activeChannelId")
+    fun observeFilesMutationToken(activeChannelId: String): Flow<String>
 
     @RawQuery
     suspend fun getPagedFiles(query: SupportSQLiteQuery): List<VaultFileEntity>
@@ -132,6 +181,9 @@ interface VaultDao {
     @Query("UPDATE files SET localCachePath = :cachePath, updatedAt = :updatedAt WHERE id = :fileId")
     suspend fun updateLocalCachePath(fileId: String, cachePath: String?, updatedAt: Long)
 
+    @Query("UPDATE files SET localCachePath = NULL, updatedAt = :updatedAt WHERE telegramChannelId = :channelId AND localCachePath IS NOT NULL")
+    suspend fun clearCachePathsForChannel(channelId: String, updatedAt: Long)
+
     @Query("UPDATE files SET localCachePath = NULL, updatedAt = :updatedAt WHERE localCachePath IS NOT NULL")
     suspend fun clearAllLocalCachePaths(updatedAt: Long)
 
@@ -153,6 +205,20 @@ interface VaultDao {
     @Query("UPDATE files SET syncState = :syncState, updatedAt = :updatedAt WHERE id = :fileId")
     suspend fun updateFileSyncState(fileId: String, syncState: String, updatedAt: Long)
 
+    // Tombstone persistence
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertTombstone(entity: ChannelTombstoneEntity)
+
+    @Query("SELECT * FROM tombstones WHERE channelId = :channelId")
+    suspend fun getTombstonesForChannel(channelId: String): List<ChannelTombstoneEntity>
+
+    @Query("DELETE FROM tombstones WHERE channelId = :channelId AND targetType = :targetType AND targetId = :targetId")
+    suspend fun deleteTombstoneByTarget(channelId: String, targetType: String, targetId: String)
+
+    @Query("DELETE FROM tombstones WHERE channelId = :channelId")
+    suspend fun deleteTombstonesForChannel(channelId: String)
+
+    // Transfers
     @Query("SELECT * FROM transfers ORDER BY updatedAt DESC")
     suspend fun getAllTransfers(): List<TransferJobEntity>
 
@@ -265,6 +331,46 @@ interface VaultDao {
         nextRetryAt: Long,
         updatedAt: Long
     )
+
+    @Query(
+        """
+        UPDATE backup_queue
+        SET status = 'PENDING',
+            lastError = NULL,
+            nextRetryAt = 0,
+            updatedAt = :updatedAt
+        WHERE folderUriString = :folderUriString
+          AND status IN ('FAILED', 'WAITING_FOR_FOLDER_PERMISSION', 'SKIPPED', 'CANCELLED')
+        """
+    )
+    suspend fun promoteFolderQueueItemsToPending(folderUriString: String, updatedAt: Long = System.currentTimeMillis())
+
+    @Query(
+        """
+        UPDATE backup_queue
+        SET status = 'WAITING_FOR_CHANNEL',
+            lastError = :errorMessage,
+            nextRetryAt = 0,
+            updatedAt = :updatedAt
+        WHERE status IN ('PENDING', 'UPLOADING', 'WAITING_FOR_NETWORK')
+        """
+    )
+    suspend fun moveActiveQueueToWaitingForChannel(
+        errorMessage: String,
+        updatedAt: Long = System.currentTimeMillis()
+    )
+
+    @Query(
+        """
+        UPDATE backup_queue
+        SET status = 'PENDING',
+            lastError = NULL,
+            nextRetryAt = 0,
+            updatedAt = :updatedAt
+        WHERE status = 'WAITING_FOR_CHANNEL'
+        """
+    )
+    suspend fun promoteWaitingChannelQueueToPending(updatedAt: Long = System.currentTimeMillis())
 
     @Query("UPDATE backup_queue SET status = :status, lastError = :lastError, updatedAt = :updatedAt WHERE status = 'UPLOADING'")
     suspend fun resetStaleUploadingItems(

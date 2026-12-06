@@ -32,11 +32,12 @@ class VaultTypeConverters {
     entities = [
         VaultFolderEntity::class,
         VaultFileEntity::class,
+        ChannelTombstoneEntity::class,
         TransferJobEntity::class,
         BackupQueueEntity::class,
         ScannedPhoneFileEntity::class
     ],
-    version = 2,
+    version = 3,
     exportSchema = false
 )
 @TypeConverters(VaultTypeConverters::class)
@@ -44,6 +45,19 @@ abstract class VaultDatabase : RoomDatabase() {
     abstract fun vaultDao(): VaultDao
 
     companion object {
+        private fun readColumnNames(db: SupportSQLiteDatabase, table: String): Set<String> {
+            val cols = mutableSetOf<String>()
+            db.query("PRAGMA table_info($table)").use { cursor ->
+                val nameIndex = cursor.getColumnIndex("name")
+                while (cursor.moveToNext()) {
+                    if (nameIndex >= 0) {
+                        cols += cursor.getString(nameIndex)
+                    }
+                }
+            }
+            return cols
+        }
+
         val MIGRATION_1_2 = object : Migration(1, 2) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 val fileColumns = readColumnNames(db, "files")
@@ -71,7 +85,6 @@ abstract class VaultDatabase : RoomDatabase() {
                     db.execSQL("ALTER TABLE transfers ADD COLUMN totalParts INTEGER NOT NULL DEFAULT 0")
                 }
 
-                // Backfill accurate FileClassifier categories on existing rows using extension first, MIME fallback
                 db.execSQL(
                     """
                     UPDATE files SET category = CASE
@@ -166,18 +179,39 @@ abstract class VaultDatabase : RoomDatabase() {
                 db.execSQL("CREATE INDEX IF NOT EXISTS idx_scanned_folder_cat_name ON scanned_phone_files(folderUriString, category, fileName)")
                 db.execSQL("CREATE INDEX IF NOT EXISTS idx_scanned_folder_modified ON scanned_phone_files(folderUriString, lastModified)")
             }
+        }
 
-            private fun readColumnNames(db: SupportSQLiteDatabase, table: String): Set<String> {
-                val cols = mutableSetOf<String>()
-                db.query("PRAGMA table_info($table)").use { cursor ->
-                    val nameIndex = cursor.getColumnIndex("name")
-                    while (cursor.moveToNext()) {
-                        if (nameIndex >= 0) {
-                            cols += cursor.getString(nameIndex)
-                        }
-                    }
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                val fileColumns = readColumnNames(db, "files")
+                if ("capturedAt" !in fileColumns) {
+                    db.execSQL("ALTER TABLE files ADD COLUMN capturedAt INTEGER NOT NULL DEFAULT 0")
                 }
-                return cols
+                db.execSQL("UPDATE files SET capturedAt = sourceModifiedAt WHERE capturedAt = 0 AND sourceModifiedAt > 0")
+
+                val folderColumns = readColumnNames(db, "folders")
+                if ("telegramChannelId" !in folderColumns) {
+                    db.execSQL("ALTER TABLE folders ADD COLUMN telegramChannelId TEXT NOT NULL DEFAULT ''")
+                }
+
+                db.execSQL("CREATE INDEX IF NOT EXISTS idx_files_deleted_channel_uploaded ON files(deletedAt, telegramChannelId, uploadedAt, id)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS idx_files_deleted_channel_captured ON files(deletedAt, telegramChannelId, capturedAt, id)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS idx_files_channel_msgid ON files(telegramChannelId, telegramMessageId)")
+
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS tombstones (
+                        tombstoneKey TEXT NOT NULL PRIMARY KEY,
+                        channelId TEXT NOT NULL,
+                        targetType TEXT NOT NULL,
+                        targetId TEXT NOT NULL,
+                        telegramMessageId INTEGER,
+                        deletedAt INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS idx_tombstones_channel_target ON tombstones(channelId, targetType, targetId)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS idx_tombstones_channel_msgid ON tombstones(channelId, telegramMessageId)")
             }
         }
 
@@ -191,7 +225,7 @@ abstract class VaultDatabase : RoomDatabase() {
                     VaultDatabase::class.java,
                     "televault_cloud.db"
                 )
-                    .addMigrations(MIGRATION_1_2)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                     .build()
                     .also { INSTANCE = it }
             }

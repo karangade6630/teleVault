@@ -517,3 +517,17 @@ export async function fetchCloudThumbnail(params: {
 }): Promise<string | null> {
   return queueThumbnailFetch(params);
 }
+
+export async function deleteLocalThumbnails(fileIds: string[]): Promise<void> {
+  for (const fileId of fileIds) {
+    if (!fileId) continue;
+    await FileSystem.deleteAsync(`${THUMB_DIR}${fileId}.jpg`, { idempotent: true }).catch(() => undefined);
+    await FileSystem.deleteAsync(`${THUMB_DIR}${fileId}_inline.jpg`, { idempotent: true }).catch(
+      () => undefined
+    );
+  }
+}
+
+export async function clearAllLocalThumbnails(): Promise<void> {
+  await FileSystem.deleteAsync(THUMB_DIR, { idempotent: true }).catch(() => undefined);
+}
